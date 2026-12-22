@@ -1,0 +1,21 @@
+{
+  "name": "Raihan Rooms Admin",
+  "short_name": "Raihan Admin",
+  "description": "Bookings, calendar and prices for Raihan Rooms",
+  "id": "/admin",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#faf7f2",
+  "theme_color": "#1f2733",
+  "icons": [
+    { "src": "/admin-icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/admin-icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/admin-icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "New booking", "url": "/admin/bookings/new" },
+    { "name": "Calendar", "url": "/admin/calendar" }
+  ]
+}

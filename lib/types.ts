@@ -1,0 +1,89 @@
+export type BookingStatus = "pending" | "confirmed" | "cancelled";
+
+/** One room inside a booking, with the amount charged for the whole stay (null = not priced yet). */
+export type BookingRoom = { roomId: string; amount: number | null };
+
+/** Dates and times are India time, written "YYYY-MM-DDTHH:mm". */
+export type Booking = {
+  id: string;
+  status: BookingStatus;
+  source: "website" | "manual";
+  name: string;
+  phone: string;
+  its: string;
+  city: string;
+  rooms: BookingRoom[];
+  start: string;
+  end: string;
+  adults: number;
+  children: number;
+  advance: number;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** One person staying, recorded by the staff at the property. ID photos are private files, never public links. */
+export type Guest = {
+  id: string;
+  name: string;
+  /** 8-digit ITS number, or empty if the guest has none. */
+  its: string;
+  idType: string;
+  /** Keys of private ID photos (see lib/id-storage.ts). */
+  idPhotos: string[];
+};
+
+/** What actually happened for a confirmed booking: real arrival and departure, and who came. One per booking. */
+export type Stay = {
+  /** Same id as the booking. */
+  id: string;
+  arrivedAt: string | null;
+  departedAt: string | null;
+  guests: Guest[];
+  staffNote: string;
+  updatedAt: string;
+};
+
+/** Dates the owner locks by hand (maintenance, family use, a booking made outside the site). */
+export type Block = {
+  id: string;
+  roomIds: string[];
+  start: string;
+  end: string;
+  reason: string;
+  createdAt: string;
+};
+
+export type RuleKind = "weekday" | "dates" | "hijri";
+
+export type RateRule = {
+  id: string;
+  name: string;
+  kind: RuleKind;
+  /** kind = weekday: 0 = Sunday ... 6 = Saturday */
+  weekdays: number[];
+  /** kind = dates: inclusive ISO dates */
+  from: string;
+  to: string;
+  /** kind = hijri: Fatemi month (1-12) and day, repeats every year */
+  hMonthFrom: number;
+  hDayFrom: number;
+  hMonthTo: number;
+  hDayTo: number;
+  /** empty = every room */
+  roomIds: string[];
+  /** set = fixed price per night, percent = change the base price by this % */
+  mode: "set" | "percent";
+  value: number;
+  createdAt: string;
+};
+
+import type { Room } from "./rooms";
+
+/** What the owner can change about a room from the admin. Anything left out falls back to lib/rooms.ts. */
+export type RoomEdits = Partial<
+  Pick<Room, "name" | "category" | "typeLabel" | "floor" | "sleeps" | "beds" | "bathroom" | "kitchen" | "ac" | "tv" | "amenities" | "description" | "images">
+>;
+
+export type RoomSetting = { id: string; baseRate: number | null; active: boolean; edits?: RoomEdits };

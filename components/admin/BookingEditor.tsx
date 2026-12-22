@@ -1,0 +1,340 @@
+"use client";
+
+import { useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { MessageCircle, Trash2 } from "lucide-react";
+import type { AdminRoom } from "@/lib/data";
+import type { Block, Booking, BookingStatus, RateRule } from "@/lib/types";
+import { deleteBooking, saveBooking } from "@/app/admin/actions";
+import { findConflicts } from "@/lib/availability";
+import { quote } from "@/lib/pricing";
+import { ADMIN } from "@/lib/admin-config";
+import { datePart, fmtDT, joinDT, money, timePart } from "@/lib/time";
+import { fatemiLabel } from "@/lib/fatemi";
+import { replyText, waLink } from "@/lib/admin-utils";
+import { btnDark, btnLight, field } from "./Bits";
+
+export type Prefill = { date?: string; roomId?: string };
+
+const STATUSES: { key: BookingStatus; label: string; hint: string }[] = [
+  { key: "pending", label: "Request", hint: "Not locked yet" },
+  { key: "confirmed", label: "Confirmed", hint: "Locks the room" },
+  { key: "cancelled", label: "Cancelled", hint: "Frees the room" },
+];
+
+export default function BookingEditor({
+  rooms,
+  bookings,
+  blocks,
+  rules,
+  booking,
+  prefill,
+  today,
+}: {
+  rooms: AdminRoom[];
+  bookings: Booking[];
+  blocks: Block[];
+  rules: RateRule[];
+  booking?: Booking;
+  prefill?: Prefill;
+  today: string;
+}) {
+  const router = useRouter();
+  const [saving, startSave] = useTransition();
+  const [error, setError] = useState("");
+
+  const [status, setStatus] = useState<BookingStatus>(booking?.status ?? "confirmed");
+  const [name, setName] = useState(booking?.name ?? "");
+  const [phone, setPhone] = useState(booking?.phone ?? "");
+  const [its, setIts] = useState(booking?.its ?? "");
+  const [city, setCity] = useState(booking?.city ?? "");
+  const [inDate, setInDate] = useState(booking ? datePart(booking.start) : prefill?.date ?? today);
+  const [inTime, setInTime] = useState(booking ? timePart(booking.start) : ADMIN.checkInTime);
+  const [outDate, setOutDate] = useState(booking ? datePart(booking.end) : "");
+  const [outTime, setOutTime] = useState(booking ? timePart(booking.end) : ADMIN.checkOutTime);
+  const [adults, setAdults] = useState(booking?.adults ?? 1);
+  const [children, setChildren] = useState(booking?.children ?? 0);
+  const [advance, setAdvance] = useState(booking?.advance ?? 0);
+  const [notes, setNotes] = useState(booking?.notes ?? "");
+  const [picked, setPicked] = useState<string[]>(booking?.rooms.map((r) => r.roomId) ?? (prefill?.roomId ? [prefill.roomId] : []));
+  // Amounts the owner typed by hand. Everything else follows the price rules.
+  const [manual, setManual] = useState<Record<string, string>>(
+    Object.fromEntries((booking?.rooms ?? []).map((r) => [r.roomId, r.amount == null ? "" : String(r.amount)])),
+  );
+  const touched = useRef(new Set<string>(booking ? booking.rooms.map((r) => r.roomId) : []));
+
+  const start = inDate ? joinDT(inDate, inTime || ADMIN.checkInTime) : "";
+  const end = outDate ? joinDT(outDate, outTime || ADMIN.checkOutTime) : "";
+  const validRange = !!start && !!end && end > start;
+
+  const info = useMemo(() => {
+    return Object.fromEntries(
+      rooms.map((r) => {
+        const conflict = validRange ? findConflicts(r.id, { start, end }, bookings, blocks, booking?.id)[0] : undefined;
+        const q = validRange ? quote(r.id, start, end, r.baseRate, rules) : null;
+        return [r.id, { conflict, auto: q?.total ?? null }];
+      }),
+    );
+  }, [rooms, validRange, start, end, bookings, blocks, rules, booking?.id]);
+
+  const amountOf = (id: string): number | null => {
+    if (touched.current.has(id)) {
+      const v = manual[id];
+      return v === "" || v == null ? null : Number(v);
+    }
+    return info[id]?.auto ?? null;
+  };
+  const total = picked.reduce((s, id) => s + (amountOf(id) ?? 0), 0);
+
+  function toggle(id: string) {
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    startSave(async () => {
+      const r = await saveBooking({
+        id: booking?.id,
+        status,
+        name,
+        phone,
+        its,
+        city,
+        rooms: picked.map((id) => ({ roomId: id, amount: amountOf(id) })),
+        start,
+        end,
+        adults,
+        children,
+        advance,
+        notes,
+      });
+      if (!r.ok) {
+        setError(r.error);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      router.push(status === "pending" ? "/admin/bookings?f=requests" : "/admin/bookings?f=upcoming");
+      router.refresh();
+    });
+  }
+
+  function remove() {
+    if (!booking || !confirm("Delete this booking for good? To keep a record, choose Cancelled instead.")) return;
+    startSave(async () => {
+      const r = await deleteBooking(booking.id);
+      if (!r.ok) return setError(r.error);
+      router.push("/admin/bookings");
+      router.refresh();
+    });
+  }
+
+  const lbl = "mb-1.5 block text-sm font-medium";
+  const sec = "rounded-3xl border border-line bg-white p-5";
+
+  return (
+    <form onSubmit={submit} className="space-y-4 pb-28">
+      {error && (
+        <p role="alert" className="rounded-2xl bg-rust-soft px-4 py-3 text-rust">
+          {error}
+        </p>
+      )}
+
+      <section className={sec}>
+        <p className={lbl}>Status</p>
+        <div className="grid grid-cols-3 gap-2">
+          {STATUSES.map((s) => (
+            <button
+              type="button"
+              key={s.key}
+              aria-pressed={status === s.key}
+              onClick={() => setStatus(s.key)}
+              className={`min-h-14 rounded-2xl border px-2 py-2 text-center ${
+                status === s.key ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-sand-2"
+              }`}
+            >
+              <span className="block text-sm font-medium">{s.label}</span>
+              <span className={`block text-xs ${status === s.key ? "text-white/70" : "text-slate"}`}>{s.hint}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className={`${sec} space-y-4`}>
+        <h2 className="text-2xl">Guest</h2>
+        <div>
+          <label className={lbl} htmlFor="g-name">Name</label>
+          <input id="g-name" className={field} value={name} onChange={(e) => setName(e.target.value)} required autoComplete="off" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={lbl} htmlFor="g-phone">WhatsApp number</label>
+            <input id="g-phone" className={field} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" />
+          </div>
+          <div>
+            <label className={lbl} htmlFor="g-its">ITS number</label>
+            <input id="g-its" className={field} inputMode="numeric" value={its} onChange={(e) => setIts(e.target.value)} autoComplete="off" />
+          </div>
+        </div>
+        <div>
+          <label className={lbl} htmlFor="g-city">City</label>
+          <input id="g-city" className={field} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="off" />
+        </div>
+      </section>
+
+      <section className={`${sec} space-y-4`}>
+        <h2 className="text-2xl">Dates</h2>
+        <div className="grid grid-cols-[minmax(0,1fr)_8.25rem] gap-3">
+          <div>
+            <label className={lbl} htmlFor="d-in">Check-in</label>
+            <input id="d-in" type="date" className={field} value={inDate} onChange={(e) => setInDate(e.target.value)} required />
+            {inDate && <p className="mt-1 text-xs text-gold">{fatemiLabel(inDate)}</p>}
+          </div>
+          <div>
+            <label className={lbl} htmlFor="t-in">Time</label>
+            <input id="t-in" type="time" className={field} value={inTime} onChange={(e) => setInTime(e.target.value)} required />
+          </div>
+          <div>
+            <label className={lbl} htmlFor="d-out">Check-out</label>
+            <input id="d-out" type="date" className={field} min={inDate || undefined} value={outDate} onChange={(e) => setOutDate(e.target.value)} required />
+            {outDate && <p className="mt-1 text-xs text-gold">{fatemiLabel(outDate)}</p>}
+          </div>
+          <div>
+            <label className={lbl} htmlFor="t-out">Time</label>
+            <input id="t-out" type="time" className={field} value={outTime} onChange={(e) => setOutTime(e.target.value)} required />
+          </div>
+        </div>
+        {start && end && !validRange && <p className="text-sm text-rust">Check-out must be after check-in.</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={lbl} htmlFor="n-ad">Adults</label>
+            <input id="n-ad" type="number" min={1} className={field} value={adults} onChange={(e) => setAdults(Number(e.target.value))} />
+          </div>
+          <div>
+            <label className={lbl} htmlFor="n-ch">Children</label>
+            <input id="n-ch" type="number" min={0} className={field} value={children} onChange={(e) => setChildren(Number(e.target.value))} />
+          </div>
+        </div>
+      </section>
+
+      <section className={sec}>
+        <h2 className="text-2xl">Rooms</h2>
+        <p className="mb-3 text-sm text-slate">
+          {validRange ? "Rooms already taken for these dates are marked." : "Choose the dates first to see which rooms are free."}
+        </p>
+        <ul className="space-y-2">
+          {rooms.map((r) => {
+            const on = picked.includes(r.id);
+            const i = info[r.id];
+            const taken = !!i?.conflict;
+            return (
+              <li key={r.id} className={`rounded-2xl border p-3 ${on ? "border-ink" : "border-line"} ${taken && !on ? "bg-sand-2/60" : ""}`}>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3">
+                  <input type="checkbox" className="h-5 w-5 accent-[#1f2733]" checked={on} onChange={() => toggle(r.id)} />
+                  <span className="flex-1">
+                    <span className="block font-medium">
+                      {r.name} {!r.active && <span className="text-xs text-slate">(switched off)</span>}
+                    </span>
+                    <span className="block text-xs text-slate">
+                      {r.typeLabel} · {r.floor}
+                    </span>
+                  </span>
+                  {validRange && (
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${taken ? "bg-rust-soft text-rust" : "bg-palm-soft text-palm"}`}>
+                      {taken ? "Taken" : "Free"}
+                    </span>
+                  )}
+                </label>
+                {taken && (
+                  <p className="mt-1 pl-8 text-xs text-rust">
+                    {i.conflict!.kind === "booking" ? `Booked by ${i.conflict!.label}` : `Locked: ${i.conflict!.label}`}, {fmtDT(i.conflict!.start)} to{" "}
+                    {fmtDT(i.conflict!.end)}
+                  </p>
+                )}
+                {on && (
+                  <div className="mt-2 flex items-center gap-2 pl-8">
+                    <label htmlFor={`amt-${r.id}`} className="whitespace-nowrap text-sm text-slate">Amount ₹</label>
+                    <input
+                      id={`amt-${r.id}`}
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      className="w-32 rounded-xl border border-line px-3 py-2 text-base"
+                      value={touched.current.has(r.id) ? manual[r.id] ?? "" : i?.auto ?? ""}
+                      placeholder="Not set"
+                      onChange={(e) => {
+                        touched.current.add(r.id);
+                        setManual((m) => ({ ...m, [r.id]: e.target.value }));
+                      }}
+                    />
+                    {touched.current.has(r.id) && i?.auto != null && (
+                      <button
+                        type="button"
+                        className="text-xs underline underline-offset-2"
+                        onClick={() => {
+                          touched.current.delete(r.id);
+                          setManual((m) => ({ ...m, [r.id]: "" }));
+                        }}
+                      >
+                        Use price list ({money(i.auto)})
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className={`${sec} space-y-4`}>
+        <h2 className="text-2xl">Payment</h2>
+        <div className="flex items-baseline justify-between">
+          <span className="text-slate">Total</span>
+          <span className="font-display text-3xl">{money(total)}</span>
+        </div>
+        <div>
+          <label className={lbl} htmlFor="p-adv">Advance received ₹</label>
+          <input id="p-adv" type="number" min={0} inputMode="numeric" className={field} value={advance} onChange={(e) => setAdvance(Number(e.target.value))} />
+        </div>
+        <div className="flex items-baseline justify-between">
+          <span className="text-slate">Balance</span>
+          <span className="font-medium">{money(Math.max(0, total - advance))}</span>
+        </div>
+        <div>
+          <label className={lbl} htmlFor="p-notes">Notes</label>
+          <textarea id="p-notes" rows={3} className={field} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+      </section>
+
+      {booking && (
+        <div className="flex flex-wrap gap-2">
+          {booking.phone && (
+            <a
+              href={waLink(booking.phone, replyText(booking, picked.map((id) => rooms.find((r) => r.id === id)?.name ?? id)))}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${btnLight} text-palm`}
+            >
+              <MessageCircle size={16} aria-hidden /> Message on WhatsApp
+            </a>
+          )}
+          <button type="button" onClick={remove} disabled={saving} className={`${btnLight} text-rust`}>
+            <Trash2 size={16} aria-hidden /> Delete
+          </button>
+        </div>
+      )}
+
+      <div className="fixed inset-x-0 bottom-[4.5rem] z-20 border-t border-line bg-paper/95 p-3 backdrop-blur md:bottom-0 md:left-60">
+        <div className="mx-auto flex max-w-3xl gap-3">
+          <button type="button" onClick={() => router.back()} className={btnLight}>
+            Back
+          </button>
+          <button type="submit" disabled={saving || picked.length === 0} className={`${btnDark} flex-1`}>
+            {saving ? "Saving..." : status === "confirmed" ? "Save and lock rooms" : "Save"}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}

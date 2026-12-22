@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+/* Palette: the navy and brass of the Raihan Rooms poster on a cool limewash wall. */
+@theme inline {
+  --color-paper: #f3f1ec;
+  --color-sand: #e5e0d3;
+  --color-sand-2: #ebe7dd;
+  --color-ink: #12213b;
+  --color-navy-2: #1b2f52;
+  --color-deep: #0b1628;
+  --color-slate: #566178;
+  --color-line: #d4cfc1;
+  --color-palm: #3f5e43;
+  --color-gold: #8f6a1f;
+  --color-brass: #d9a441;
+  --color-rust: #9b3d33;
+  --color-rust-soft: #f4e0dc;
+  --color-palm-soft: #e0eadd;
+  --color-amber-soft: #f4e8cc;
+  --font-display: "Young Serif", Georgia, serif;
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-arabic: "Amiri", "Traditional Arabic", serif;
+  /* Tighter corners than the usual bubbly defaults. */
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.125rem;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  overflow-x: clip;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-variant-numeric: lining-nums;
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  line-height: 1.08;
+}
+
+input[type="date"]:not(.min-h-0),
+input[type="time"] {
+  min-height: 3rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+main:not(.flush) {
+  padding-bottom: 5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* The mehrab arch: the one shape the whole site is built around. */
+.arch {
+  border-radius: 999px 999px 0 0;
+}
+.arch-sm {
+  border-radius: 999px 999px 6px 6px;
+}

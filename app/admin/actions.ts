@@ -1,0 +1,363 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import {
+  createSession,
+  destroySession,
+  loginBlocked,
+  passwordConfigured,
+  passwordOk,
+  recordLogin,
+  requireAdmin,
+} from "@/lib/auth";
+import { getBlocks, getBookings } from "@/lib/data";
+import { findConflicts, type Conflict } from "@/lib/availability";
+import { ROOMS } from "@/lib/rooms";
+import { DT_RE, fmtDT, newId } from "@/lib/time";
+import type { Block, Booking, BookingStatus, RateRule, RoomEdits, RoomSetting } from "@/lib/types";
+import { deletePhoto, isAllowedPhoto, isUploaded, savePhoto, sniff } from "@/lib/storage";
+
+export type Result = { ok: true; id?: string } | { ok: false; error: string };
+
+const roomName = (id: string) => ROOMS.find((r) => r.id === id)?.name ?? id;
+const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+const num = (v: unknown, min: number, max: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
+};
+// Prices and availability are shown on the public site too, so refresh everything.
+const refresh = () => revalidatePath("/", "layout");
+
+function conflictText(roomId: string, c: Conflict) {
+  const who = c.kind === "booking" ? `booked by ${c.label}` : `locked (${c.label})`;
+  return `${roomName(roomId)} is already ${who} from ${fmtDT(c.start)} to ${fmtDT(c.end)}.`;
+}
+
+// ---------- sign in ----------
+
+export async function login(_prev: { error?: string } | undefined, form: FormData): Promise<{ error?: string }> {
+  if (!passwordConfigured()) {
+    return { error: "The admin password is not set on the server yet. Add ADMIN_PASSWORD in the hosting settings." };
+  }
+  if (await loginBlocked()) return { error: "Too many wrong tries. Please wait 15 minutes and try again." };
+  if (!passwordOk(String(form.get("password") ?? ""))) {
+    await recordLogin(false);
+    return { error: "That password is not right." };
+  }
+  await recordLogin(true);
+  try {
+    await createSession();
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Could not sign in." };
+  }
+  redirect("/admin");
+}
+
+export async function logout() {
+  await destroySession();
+  redirect("/admin/login");
+}
+
+// ---------- bookings ----------
+
+export type BookingInput = {
+  id?: string;
+  status: BookingStatus;
+  name: string;
+  phone: string;
+  its: string;
+  city: string;
+  rooms: { roomId: string; amount: number | null }[];
+  start: string;
+  end: string;
+  adults: number;
+  children: number;
+  advance: number;
+  notes: string;
+};
+
+export async function saveBooking(input: BookingInput): Promise<Result> {
+  await requireAdmin();
+
+  const name = text(input.name, 80);
+  if (name.length < 2) return { ok: false, error: "Enter the guest's name." };
+  if (!["pending", "confirmed", "cancelled"].includes(input.status)) return { ok: false, error: "Choose a status." };
+  if (!DT_RE.test(input.start) || !DT_RE.test(input.end)) return { ok: false, error: "Choose check-in and check-out dates and times." };
+  if (input.end <= input.start) return { ok: false, error: "Check-out must be after check-in." };
+
+  const seen = new Set<string>();
+  const rooms = input.rooms
+    .filter((r) => ROOMS.some((x) => x.id === r.roomId) && !seen.has(r.roomId) && seen.add(r.roomId))
+    .map((r) => ({
+      roomId: r.roomId,
+      amount: r.amount == null || !Number.isFinite(Number(r.amount)) ? null : num(r.amount, 0, 10_000_000),
+    }));
+  if (rooms.length === 0) return { ok: false, error: "Choose at least one room." };
+
+  const existing = input.id ? await db.get<Booking>("bookings", input.id) : null;
+  if (input.id && !existing) return { ok: false, error: "This booking no longer exists." };
+
+  if (input.status === "confirmed") {
+    const [bookings, blocks] = await Promise.all([getBookings(), getBlocks()]);
+    for (const r of rooms) {
+      const hit = findConflicts(r.roomId, { start: input.start, end: input.end }, bookings, blocks, existing?.id)[0];
+      if (hit) return { ok: false, error: conflictText(r.roomId, hit) };
+    }
+  }
+
+  const now = new Date().toISOString();
+  const booking: Booking = {
+    id: existing?.id ?? newId(),
+    status: input.status,
+    source: existing?.source ?? "manual",
+    name,
+    phone: text(input.phone, 25),
+    its: text(input.its, 12),
+    city: text(input.city, 60),
+    rooms,
+    start: input.start,
+    end: input.end,
+    adults: num(input.adults, 1, 50),
+    children: num(input.children, 0, 50),
+    advance: num(input.advance, 0, 10_000_000),
+    notes: text(input.notes, 600),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+  await db.put("bookings", booking.id, booking);
+  refresh();
+  return { ok: true, id: booking.id };
+}
+
+export async function setBookingStatus(id: string, status: BookingStatus): Promise<Result> {
+  await requireAdmin();
+  const b = await db.get<Booking>("bookings", id);
+  if (!b) return { ok: false, error: "This booking no longer exists." };
+  if (status === "confirmed") {
+    const [bookings, blocks] = await Promise.all([getBookings(), getBlocks()]);
+    for (const r of b.rooms) {
+      const hit = findConflicts(r.roomId, b, bookings, blocks, b.id)[0];
+      if (hit) return { ok: false, error: conflictText(r.roomId, hit) };
+    }
+  }
+  await db.put("bookings", id, { ...b, status, updatedAt: new Date().toISOString() });
+  refresh();
+  return { ok: true, id };
+}
+
+export async function deleteBooking(id: string): Promise<Result> {
+  await requireAdmin();
+  await db.del("bookings", id);
+  refresh();
+  return { ok: true };
+}
+
+// ---------- locks ----------
+
+export async function saveBlock(input: { roomIds: string[]; start: string; end: string; reason: string }): Promise<Result> {
+  await requireAdmin();
+  const roomIds = [...new Set(input.roomIds)].filter((id) => ROOMS.some((r) => r.id === id));
+  if (roomIds.length === 0) return { ok: false, error: "Choose at least one room to lock." };
+  if (!DT_RE.test(input.start) || !DT_RE.test(input.end)) return { ok: false, error: "Choose the dates and times to lock." };
+  if (input.end <= input.start) return { ok: false, error: "The end must be after the start." };
+
+  const bookings = await getBookings();
+  for (const id of roomIds) {
+    const hit = findConflicts(id, input, bookings, [])[0];
+    if (hit) return { ok: false, error: `${conflictText(id, hit)} Cancel or move that booking first.` };
+  }
+  const block: Block = {
+    id: newId(),
+    roomIds,
+    start: input.start,
+    end: input.end,
+    reason: text(input.reason, 80) || "Locked",
+    createdAt: new Date().toISOString(),
+  };
+  await db.put("blocks", block.id, block);
+  refresh();
+  return { ok: true, id: block.id };
+}
+
+export async function deleteBlock(id: string): Promise<Result> {
+  await requireAdmin();
+  await db.del("blocks", id);
+  refresh();
+  return { ok: true };
+}
+
+// ---------- rooms and rates ----------
+
+export async function saveRoom(roomId: string, patch: { baseRate?: number | null; active?: boolean }): Promise<Result> {
+  await requireAdmin();
+  if (!ROOMS.some((r) => r.id === roomId)) return { ok: false, error: "Unknown room." };
+  const cur = (await db.get<RoomSetting>("rooms", roomId)) ?? {
+    id: roomId,
+    baseRate: ROOMS.find((r) => r.id === roomId)?.rate ?? null,
+    active: true,
+  };
+  const next: RoomSetting = { ...cur };
+  if ("baseRate" in patch) {
+    if (patch.baseRate == null) next.baseRate = null;
+    else if (!Number.isFinite(Number(patch.baseRate)) || Number(patch.baseRate) <= 0) {
+      return { ok: false, error: "Enter a price above zero." };
+    } else next.baseRate = Math.round(num(patch.baseRate, 1, 1_000_000));
+  }
+  if (typeof patch.active === "boolean") next.active = patch.active;
+  await db.put("rooms", roomId, next);
+  refresh();
+  return { ok: true };
+}
+
+// ---------- room details and photos ----------
+
+const CATEGORIES = ["Single", "Double", "Couple", "Family", "Apartment"] as const;
+const MAX_PHOTOS = 30;
+const MAX_BYTES = 4 * 1024 * 1024;
+
+export type RoomDetailsInput = {
+  name: string;
+  typeLabel: string;
+  category: string;
+  floor: string;
+  sleeps: number;
+  beds: string;
+  bathroom: string;
+  kitchen: boolean;
+  ac: boolean;
+  tv: boolean;
+  amenities: string[];
+  description: string;
+  baseRate: number | null;
+  active: boolean;
+};
+
+async function roomState(roomId: string) {
+  const base = ROOMS.find((r) => r.id === roomId);
+  if (!base) return null;
+  const setting = (await db.get<RoomSetting>("rooms", roomId)) ?? { id: roomId, baseRate: base.rate, active: true };
+  return { base, setting, images: setting.edits?.images ?? base.images };
+}
+
+export async function saveRoomDetails(roomId: string, input: RoomDetailsInput): Promise<Result> {
+  await requireAdmin();
+  const st = await roomState(roomId);
+  if (!st) return { ok: false, error: "Unknown room." };
+  const name = text(input.name, 60);
+  if (!name) return { ok: false, error: "Give the room a name, for example Room 303." };
+  const category = CATEGORIES.find((c) => c === input.category);
+  if (!category) return { ok: false, error: "Choose a room kind." };
+  let baseRate: number | null = null;
+  if (input.baseRate != null && String(input.baseRate) !== "") {
+    const n = Number(input.baseRate);
+    if (!Number.isFinite(n) || n <= 0) return { ok: false, error: "Enter a price above zero, or leave it empty." };
+    baseRate = Math.round(num(n, 1, 1_000_000));
+  }
+  const edits: RoomEdits = {
+    ...(st.setting.edits ?? {}),
+    name,
+    typeLabel: text(input.typeLabel, 60) || name,
+    category,
+    floor: text(input.floor, 40),
+    sleeps: Math.round(num(input.sleeps, 1, 30)),
+    beds: text(input.beds, 80),
+    bathroom: text(input.bathroom, 60),
+    kitchen: !!input.kitchen,
+    ac: !!input.ac,
+    tv: !!input.tv,
+    amenities: input.amenities.map((a) => text(a, 60)).filter(Boolean).slice(0, 30),
+    description: text(input.description, 600),
+  };
+  await db.put<RoomSetting>("rooms", roomId, { ...st.setting, baseRate, active: !!input.active, edits });
+  refresh();
+  return { ok: true };
+}
+
+export type PhotoResult = { ok: true; images: string[] } | { ok: false; error: string };
+
+async function putImages(roomId: string, st: NonNullable<Awaited<ReturnType<typeof roomState>>>, images: string[]) {
+  await db.put<RoomSetting>("rooms", roomId, { ...st.setting, edits: { ...(st.setting.edits ?? {}), images } });
+  refresh();
+}
+
+/** Adds one uploaded photo to the end of the room's photos. The page sends photos one at a time. */
+export async function addRoomPhoto(roomId: string, form: FormData): Promise<PhotoResult> {
+  await requireAdmin();
+  const st = await roomState(roomId);
+  if (!st) return { ok: false, error: "Unknown room." };
+  if (st.images.length >= MAX_PHOTOS) return { ok: false, error: `A room can have up to ${MAX_PHOTOS} photos.` };
+  const file = form.get("photo");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a photo to add." };
+  if (file.size > MAX_BYTES) return { ok: false, error: "That photo is too large. Try a smaller one." };
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const ext = sniff(bytes);
+  if (!ext) return { ok: false, error: "Only JPG, PNG or WebP photos can be added." };
+  let url: string;
+  try {
+    url = await savePhoto(roomId, bytes, ext);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not save the photo." };
+  }
+  const images = [...st.images, url];
+  await putImages(roomId, st, images);
+  return { ok: true, images };
+}
+
+/** Saves the photo list as it is shown: order, cover (first photo) and deletions. */
+export async function setRoomPhotos(roomId: string, urls: string[]): Promise<PhotoResult> {
+  await requireAdmin();
+  const st = await roomState(roomId);
+  if (!st) return { ok: false, error: "Unknown room." };
+  const images = [...new Set(urls)].slice(0, MAX_PHOTOS);
+  if (!images.every(isAllowedPhoto)) return { ok: false, error: "One of the photos is not valid. Reload the page and try again." };
+  await putImages(roomId, st, images);
+  for (const gone of st.images.filter((u) => !images.includes(u) && isUploaded(u))) await deletePhoto(gone);
+  return { ok: true, images };
+}
+
+export type RuleInput = Omit<RateRule, "id" | "createdAt"> & { id?: string };
+
+export async function saveRule(input: RuleInput): Promise<Result> {
+  await requireAdmin();
+  const name = text(input.name, 60);
+  if (!name) return { ok: false, error: "Give this price a name, for example Weekend." };
+  if (!["weekday", "dates", "hijri"].includes(input.kind)) return { ok: false, error: "Choose when it applies." };
+  if (input.kind === "weekday" && input.weekdays.length === 0) return { ok: false, error: "Choose at least one day of the week." };
+  if (input.kind === "dates" && (!input.from || !input.to || input.to < input.from)) {
+    return { ok: false, error: "Choose a first and last date." };
+  }
+  const value = Number(input.value);
+  if (!Number.isFinite(value)) return { ok: false, error: "Enter the price or the percentage." };
+  if (input.mode === "set" && value <= 0) return { ok: false, error: "Enter a price above zero." };
+  if (input.mode === "percent" && (value < -90 || value > 500)) return { ok: false, error: "Enter a percentage between -90 and 500." };
+
+  const existing = input.id ? await db.get<RateRule>("rules", input.id) : null;
+  const rule: RateRule = {
+    id: existing?.id ?? newId(),
+    name,
+    kind: input.kind,
+    weekdays: [...new Set(input.weekdays.filter((d) => d >= 0 && d <= 6))],
+    from: input.from,
+    to: input.to,
+    hMonthFrom: num(input.hMonthFrom, 1, 12),
+    hDayFrom: num(input.hDayFrom, 1, 30),
+    hMonthTo: num(input.hMonthTo, 1, 12),
+    hDayTo: num(input.hDayTo, 1, 30),
+    roomIds: input.roomIds.filter((id) => ROOMS.some((r) => r.id === id)),
+    mode: input.mode === "percent" ? "percent" : "set",
+    value,
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+  };
+  await db.put("rules", rule.id, rule);
+  refresh();
+  return { ok: true, id: rule.id };
+}
+
+export async function deleteRule(id: string): Promise<Result> {
+  await requireAdmin();
+  await db.del("rules", id);
+  refresh();
+  return { ok: true };
+}

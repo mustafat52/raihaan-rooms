@@ -1,0 +1,275 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState, useTransition } from "react";
+import { ChevronLeft, ChevronRight, Lock, Plus, Unlock, X } from "lucide-react";
+import type { AdminRoom } from "@/lib/data";
+import type { Block, Booking } from "@/lib/types";
+import { deleteBlock, saveBlock } from "@/app/admin/actions";
+import { dayStatus } from "@/lib/availability";
+import { fatemiLabel, fatemiSpan, festivalOn, toFatemi } from "@/lib/fatemi";
+import { ADMIN } from "@/lib/admin-config";
+import { addDays, datePart, fmtDate, fmtDT, joinDT, monthDates, monthLabel, shiftMonth, weekdayOf } from "@/lib/time";
+import { btnDark, btnLight, field } from "./Bits";
+
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export default function CalendarView({
+  rooms,
+  bookings,
+  blocks,
+  today,
+}: {
+  rooms: AdminRoom[];
+  bookings: Booking[];
+  blocks: Block[];
+  today: string;
+}) {
+  const [ym, setYm] = useState(today.slice(0, 7));
+  const [roomId, setRoomId] = useState<string>("all");
+  const [sel, setSel] = useState<string | null>(null);
+  const [locking, setLocking] = useState(false);
+
+  const active = useMemo(() => rooms.filter((r) => r.active), [rooms]);
+  const dates = useMemo(() => monthDates(ym), [ym]);
+  const lead = weekdayOf(dates[0]);
+  const nameOf = (id: string) => rooms.find((r) => r.id === id)?.name ?? id;
+
+  function cellInfo(d: string) {
+    if (roomId === "all") {
+      let busy = 0;
+      let partial = 0;
+      for (const r of active) {
+        const k = dayStatus(r.id, d, bookings, blocks).kind;
+        if (k === "booked" || k === "blocked") busy++;
+        else if (k === "partial") partial++;
+      }
+      const full = active.length > 0 && busy === active.length;
+      const tone = full ? "bg-rust-soft" : busy > 0 ? "bg-amber-soft" : partial > 0 ? "bg-sand-2" : "bg-white";
+      return { tone, label: busy > 0 ? `${busy}/${active.length}` : "" };
+    }
+    const s = dayStatus(roomId, d, bookings, blocks);
+    if (s.kind === "booked") return { tone: "bg-rust-soft", label: s.booking.name.split(" ")[0] };
+    if (s.kind === "blocked") return { tone: "bg-sand", label: "Locked" };
+    if (s.kind === "partial") return { tone: "bg-amber-soft", label: "Part" };
+    return { tone: "bg-white", label: "" };
+  }
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <button aria-label="Previous month" onClick={() => setYm(shiftMonth(ym, -1))} className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white hover:bg-sand-2">
+          <ChevronLeft size={20} />
+        </button>
+        <div className="text-center">
+          <p className="font-display text-3xl leading-none">{monthLabel(ym)}</p>
+          <p className="mt-1 text-sm text-gold">{fatemiSpan(dates[0], dates[dates.length - 1])}</p>
+        </div>
+        <button aria-label="Next month" onClick={() => setYm(shiftMonth(ym, 1))} className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white hover:bg-sand-2">
+          <ChevronRight size={20} />
+        </button>
+      </div>
+
+      <div className="mb-3 flex items-center gap-2">
+        <label htmlFor="cal-room" className="sr-only">Room</label>
+        <select id="cal-room" value={roomId} onChange={(e) => setRoomId(e.target.value)} className={`${field} flex-1`}>
+          <option value="all">All rooms</option>
+          {rooms.map((r) => (
+            <option key={r.id} value={r.id}>{r.name}</option>
+          ))}
+        </select>
+        <button onClick={() => setYm(today.slice(0, 7))} className={btnLight}>Today</button>
+        <button onClick={() => { setLocking(true); setSel(null); }} className={btnLight}>
+          <Lock size={16} aria-hidden /> Lock
+        </button>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate" aria-hidden>
+        {DOW.map((d) => <div key={d} className="py-1">{d}</div>)}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {Array.from({ length: lead }).map((_, i) => <div key={`e${i}`} />)}
+        {dates.map((d) => {
+          const c = cellInfo(d);
+          const f = toFatemi(d);
+          const fest = festivalOn(d);
+          return (
+            <button
+              key={d}
+              onClick={() => { setSel(d); setLocking(false); }}
+              aria-label={`${fmtDate(d, "long")}, ${fatemiLabel(d)}${c.label ? `, ${c.label}` : ""}`}
+              className={`relative flex min-h-[4.5rem] flex-col items-start rounded-xl border p-1.5 text-left ${c.tone} ${
+                sel === d ? "border-ink ring-1 ring-ink" : d === today ? "border-ink ring-2 ring-brass" : "border-line"
+              }`}
+            >
+              <span className={`text-sm font-medium ${d === today ? "grid h-6 min-w-6 place-items-center rounded-full bg-ink px-1 text-white" : ""}`}>{Number(d.slice(8))}</span>
+              <span className={`text-[11px] leading-none text-gold ${d === today ? "mt-1" : ""}`}>{f.d === 1 ? fatemiLabel(d).split(" ").slice(1, 2).join("") : f.d}</span>
+              {c.label && <span className="mt-auto w-full truncate text-[10px] leading-tight text-slate">{c.label}</span>}
+              {fest && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-gold" title={fest} />}
+            </button>
+          );
+        })}
+      </div>
+
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate" aria-label="Colour key">
+        <li><span className="mr-1 inline-block h-3 w-3 rounded border border-line bg-white align-middle" />Free</li>
+        <li><span className="mr-1 inline-block h-3 w-3 rounded bg-amber-soft align-middle" />Some rooms or part of the day</li>
+        <li><span className="mr-1 inline-block h-3 w-3 rounded bg-rust-soft align-middle" />Fully booked</li>
+        <li><span className="mr-1 inline-block h-2 w-2 rounded-full bg-gold align-middle" />Festival</li>
+      </ul>
+
+      {(sel || locking) && (
+        <Sheet onClose={() => { setSel(null); setLocking(false); }}>
+          {locking ? (
+            <LockForm rooms={rooms} start={sel ?? today} onDone={() => setLocking(false)} />
+          ) : (
+            sel && <DayDetail date={sel} rooms={rooms} bookings={bookings} blocks={blocks} onLock={() => setLocking(true)} />
+          )}
+        </Sheet>
+      )}
+
+      <LocksList blocks={blocks} nameOf={nameOf} today={today} />
+    </div>
+  );
+}
+
+function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40 md:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-[2rem] bg-paper p-5 pb-8 md:rounded-[2rem]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button onClick={onClose} aria-label="Close" className="float-right grid h-11 w-11 place-items-center rounded-full hover:bg-sand">
+          <X size={20} />
+        </button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function DayDetail({
+  date, rooms, bookings, blocks, onLock,
+}: { date: string; rooms: AdminRoom[]; bookings: Booking[]; blocks: Block[]; onLock: () => void }) {
+  const fest = festivalOn(date);
+  return (
+    <div>
+      <h2 className="text-3xl leading-tight">{fmtDate(date, "long")}</h2>
+      <p className="text-gold">{fatemiLabel(date)}{fest && <span className="ml-2 rounded-full bg-amber-soft px-2.5 py-0.5 text-xs text-[#7a5a14]">{fest}</span>}</p>
+      <ul className="mt-4 space-y-2">
+        {rooms.map((r) => {
+          const s = dayStatus(r.id, date, bookings, blocks);
+          return (
+            <li key={r.id} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3">
+              <span className="font-medium">{r.name}</span>
+              {s.kind === "booked" ? (
+                <Link href={`/admin/bookings/${s.booking.id}`} className="text-sm text-rust underline underline-offset-2">{s.booking.name}</Link>
+              ) : s.kind === "blocked" ? (
+                <span className="text-sm text-slate">Locked: {s.block.reason}</span>
+              ) : s.kind === "partial" ? (
+                <Link href={`/admin/bookings/new?date=${date}&room=${r.id}`} className="text-sm text-[#7a5a14] underline underline-offset-2">Part of day</Link>
+              ) : (
+                <Link href={`/admin/bookings/new?date=${date}&room=${r.id}`} className="text-sm text-palm underline underline-offset-2">Free, book</Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-5 flex gap-2">
+        <Link href={`/admin/bookings/new?date=${date}`} className={`${btnDark} flex-1`}><Plus size={18} aria-hidden /> New booking</Link>
+        <button onClick={onLock} className={btnLight}><Lock size={16} aria-hidden /> Lock</button>
+      </div>
+    </div>
+  );
+}
+
+function LockForm({ rooms, start, onDone }: { rooms: AdminRoom[]; start: string; onDone: () => void }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [from, setFrom] = useState(start);
+  const [fromT, setFromT] = useState(ADMIN.checkInTime);
+  const [to, setTo] = useState(addDays(start, 1));
+  const [toT, setToT] = useState(ADMIN.checkOutTime);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, go] = useTransition();
+  const lbl = "mb-1.5 block text-sm font-medium";
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError("");
+        go(async () => {
+          const r = await saveBlock({ roomIds: picked, start: joinDT(from, fromT), end: joinDT(to, toT), reason });
+          if (r.ok) onDone();
+          else setError(r.error);
+        });
+      }}
+      className="space-y-4"
+    >
+      <h2 className="text-3xl">Lock a room</h2>
+      <p className="text-sm text-slate">Customers will not be able to book a locked room for these dates.</p>
+      {error && <p role="alert" className="rounded-xl bg-rust-soft px-3 py-2 text-sm text-rust">{error}</p>}
+      <fieldset>
+        <legend className={lbl}>Rooms</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {rooms.map((r) => (
+            <label key={r.id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm ${picked.includes(r.id) ? "border-ink bg-white" : "border-line"}`}>
+              <input type="checkbox" className="accent-[#1f2733]" checked={picked.includes(r.id)} onChange={() => setPicked((p) => p.includes(r.id) ? p.filter((x) => x !== r.id) : [...p, r.id])} />
+              {r.name}
+            </label>
+          ))}
+        </div>
+        <button type="button" className="mt-2 text-sm underline underline-offset-2" onClick={() => setPicked(picked.length === rooms.length ? [] : rooms.map((r) => r.id))}>
+          {picked.length === rooms.length ? "Clear all" : "Select all rooms"}
+        </button>
+      </fieldset>
+      <div className="grid grid-cols-[minmax(0,1fr)_8.25rem] gap-3">
+        <div><label className={lbl} htmlFor="l-from">From</label><input id="l-from" type="date" className={field} value={from} onChange={(e) => setFrom(e.target.value)} required /></div>
+        <div><label className={lbl} htmlFor="l-ft">Time</label><input id="l-ft" type="time" className={field} value={fromT} onChange={(e) => setFromT(e.target.value)} required /></div>
+        <div><label className={lbl} htmlFor="l-to">Until</label><input id="l-to" type="date" className={field} min={from} value={to} onChange={(e) => setTo(e.target.value)} required /></div>
+        <div><label className={lbl} htmlFor="l-tt">Time</label><input id="l-tt" type="time" className={field} value={toT} onChange={(e) => setToT(e.target.value)} required /></div>
+      </div>
+      <div>
+        <label className={lbl} htmlFor="l-why">Reason</label>
+        <input id="l-why" className={field} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Family stay, repairs, booked by phone" />
+      </div>
+      <button type="submit" disabled={busy || picked.length === 0} className={`${btnDark} w-full`}>{busy ? "Locking..." : "Lock these dates"}</button>
+    </form>
+  );
+}
+
+function LocksList({ blocks, nameOf, today }: { blocks: Block[]; nameOf: (id: string) => string; today: string }) {
+  const [busy, go] = useTransition();
+  const list = blocks.filter((b) => datePart(b.end) >= today).sort((a, b) => a.start.localeCompare(b.start));
+  return (
+    <section className="mt-8">
+      <h2 className="mb-3 text-3xl">Locked dates</h2>
+      {list.length === 0 ? (
+        <p className="rounded-3xl border border-dashed border-line p-6 text-center text-slate">No manual locks. Confirmed bookings lock rooms automatically.</p>
+      ) : (
+        <ul className="space-y-2">
+          {list.map((b) => (
+            <li key={b.id} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4">
+              <div className="min-w-0">
+                <p className="font-medium">{b.reason}</p>
+                <p className="truncate text-sm text-slate">{b.roomIds.map(nameOf).join(", ")}</p>
+                <p className="text-sm">{fmtDT(b.start)} to {fmtDT(b.end)}</p>
+              </div>
+              <button
+                disabled={busy}
+                onClick={() => { if (confirm("Unlock these dates?")) go(async () => { await deleteBlock(b.id); }); }}
+                className={btnLight}
+              >
+                <Unlock size={16} aria-hidden /> Unlock
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
