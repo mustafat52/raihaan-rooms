@@ -1,4 +1,4 @@
-import { getBlocks, getBookings, getRooms, getRules } from "./data";
+import { getBlocks, getBookings, getDayUsePercent, getRooms, getRules } from "./data";
 import type { Room } from "./rooms";
 import type { RateRule } from "./types";
 import { datePart, todayIST } from "./time";
@@ -6,8 +6,8 @@ import { datePart, todayIST } from "./time";
 /** Only what visitors may see: which rooms are taken and when. No names, phones or notes. */
 export type Busy = { roomId: string; start: string; end: string };
 
-export async function getPublicData(): Promise<{ rooms: Room[]; rules: RateRule[]; busy: Busy[] }> {
-  const [rooms, rules, bookings, blocks] = await Promise.all([getRooms(), getRules(), getBookings(), getBlocks()]);
+export async function getPublicData(): Promise<{ rooms: Room[]; rules: RateRule[]; busy: Busy[]; dayPct: number }> {
+  const [rooms, rules, bookings, blocks, dayPct] = await Promise.all([getRooms(), getRules(), getBookings(), getBlocks(), getDayUsePercent()]);
   const today = todayIST();
   const busy: Busy[] = [];
   for (const b of bookings) {
@@ -23,5 +23,6 @@ export async function getPublicData(): Promise<{ rooms: Room[]; rules: RateRule[
     rooms: rooms.filter((r) => r.active).map(({ baseRate, active: _a, ...r }) => ({ ...r, rate: baseRate })),
     rules,
     busy,
+    dayPct,
   };
 }

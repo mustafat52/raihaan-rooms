@@ -8,6 +8,7 @@ import type { Block, Booking, BookingStatus, RateRule } from "@/lib/types";
 import { deleteBooking, saveBooking } from "@/app/admin/actions";
 import { findConflicts } from "@/lib/availability";
 import { quote } from "@/lib/pricing";
+import { dayUsePrice } from "@/lib/stay";
 import { ADMIN } from "@/lib/admin-config";
 import { datePart, fmtDT, joinDT, money, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
@@ -27,6 +28,7 @@ export default function BookingEditor({
   bookings,
   blocks,
   rules,
+  dayPct,
   booking,
   prefill,
   today,
@@ -35,6 +37,7 @@ export default function BookingEditor({
   bookings: Booking[];
   blocks: Block[];
   rules: RateRule[];
+  dayPct: number;
   booking?: Booking;
   prefill?: Prefill;
   today: string;
@@ -71,11 +74,12 @@ export default function BookingEditor({
     return Object.fromEntries(
       rooms.map((r) => {
         const conflict = validRange ? findConflicts(r.id, { start, end }, bookings, blocks, booking?.id)[0] : undefined;
-        const q = validRange ? quote(r.id, start, end, r.baseRate, rules) : null;
-        return [r.id, { conflict, auto: q?.total ?? null }];
+        const sameDay = validRange && inDate === outDate;
+        const auto = !validRange ? null : sameDay ? dayUsePrice(r.id, inDate, r.baseRate, rules, dayPct) : quote(r.id, start, end, r.baseRate, rules).total;
+        return [r.id, { conflict, auto }];
       }),
     );
-  }, [rooms, validRange, start, end, bookings, blocks, rules, booking?.id]);
+  }, [rooms, validRange, start, end, inDate, outDate, dayPct, bookings, blocks, rules, booking?.id]);
 
   const amountOf = (id: string): number | null => {
     if (touched.current.has(id)) {

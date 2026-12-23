@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { AdminRoom } from "@/lib/data";
 import type { RateRule } from "@/lib/types";
-import { deleteRule, saveRoom, saveRule, type RuleInput } from "@/app/admin/actions";
+import { deleteRule, saveDayUsePercent, saveRoom, saveRule, type RuleInput } from "@/app/admin/actions";
 import { FATEMI_MONTHS, FESTIVALS, fatemiLabel } from "@/lib/fatemi";
 import { nightPrice } from "@/lib/pricing";
 import { ruleWhen } from "@/lib/rule-text";
@@ -15,11 +15,12 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const ruleWhat = (r: RateRule) => (r.mode === "set" ? `${money(r.value)} per night` : `${r.value >= 0 ? "+" : ""}${r.value}% on the base price`);
 
-export default function RatesManager({ rooms, rules, today }: { rooms: AdminRoom[]; rules: RateRule[]; today: string }) {
+export default function RatesManager({ rooms, rules, today, dayPct }: { rooms: AdminRoom[]; rules: RateRule[]; today: string; dayPct: number }) {
   return (
     <div className="space-y-10">
       <BaseRates rooms={rooms} />
       <Rules rooms={rooms} rules={rules} />
+      <DayUse pct={dayPct} />
       <PriceCheck rooms={rooms} rules={rules} today={today} />
     </div>
   );
@@ -64,6 +65,31 @@ function RoomRow({ room }: { room: AdminRoom }) {
       </div>
       {msg && <p role="alert" className="mt-2 text-sm text-rust">{msg}</p>}
     </li>
+  );
+}
+
+function DayUse({ pct }: { pct: number }) {
+  const [v, setV] = useState(String(pct));
+  const [msg, setMsg] = useState("");
+  const [busy, go] = useTransition();
+  const dirty = v !== String(pct);
+  return (
+    <section>
+      <h2 className="text-3xl">Day use price</h2>
+      <p className="mb-3 text-sm text-slate">
+        When a room is free for some hours between two guests (for example 7 am to 7 pm), guests can ask for it for 3 to 12 hours on one date. They pay this share of that day&apos;s night price.
+      </p>
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white p-3">
+        <label className="flex items-center gap-2">
+          <input aria-label="Day use percentage of the night price" type="number" min={10} max={100} inputMode="numeric" value={v}
+            onChange={(e) => { setV(e.target.value); setMsg(""); }} className="w-24 rounded-xl border border-line px-3 py-2 text-base text-ink" />
+          <span className="text-slate">% of the night price</span>
+        </label>
+        <button disabled={busy || !dirty} className={btnLight}
+          onClick={() => go(async () => { const r = await saveDayUsePercent(Number(v)); setMsg(r.ok ? "Saved." : r.error); })}>Save</button>
+        {msg && <p role="status" className={`text-sm ${msg === "Saved." ? "text-palm" : "text-rust"}`}>{msg}</p>}
+      </div>
+    </section>
   );
 }
 

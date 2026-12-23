@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getRooms, getRules } from "@/lib/data";
-import { quote } from "@/lib/pricing";
-import { ADMIN } from "@/lib/admin-config";
+import { getDayUsePercent, getRooms, getRules } from "@/lib/data";
+import { priceWindow, stayWindow } from "@/lib/stay";
 import { DATE_RE, newId, todayIST } from "@/lib/time";
 import type { Booking } from "@/lib/types";
 
@@ -36,15 +35,28 @@ export async function POST(req: Request) {
   if (name.length < 2 || phone.replace(/\D/g, "").length < 10) {
     return NextResponse.json({ ok: false, error: "Name and phone are needed." }, { status: 400 });
   }
-  if (!DATE_RE.test(checkIn) || !DATE_RE.test(checkOut) || checkOut <= checkIn || checkIn < todayIST()) {
-    return NextResponse.json({ ok: false, error: "Check the dates." }, { status: 400 });
-  }
-  if (rooms.length === 0) return NextResponse.json({ ok: false, error: "Choose a room." }, { status: 400 });
-
   const arrival = clean(body.arrival, 5);
   const departure = clean(body.departure, 5);
-  const notes = [arrival ? `Expected arrival ${arrival}.` : "", departure ? `Expected check-out ${departure}.` : "", clean(body.notes, 500)].filter(Boolean).join(" ");
-  const rules = await getRules();
+  const timeOk = (t: string) => t === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  if (!DATE_RE.test(checkIn) || !DATE_RE.test(checkOut) || checkIn < todayIST() || !timeOk(arrival) || !timeOk(departure)) {
+    return NextResponse.json({ ok: false, error: "Check the dates." }, { status: 400 });
+  }
+  const win = stayWindow(checkIn, checkOut, arrival, departure);
+  if (!win || !win.ok) {
+    return NextResponse.json({ ok: false, error: win && !win.ok ? win.reason : "Check the dates." }, { status: 400 });
+  }
+  const w = win.w;
+  if (rooms.length === 0) return NextResponse.json({ ok: false, error: "Choose a room." }, { status: 400 });
+
+  const budget = Math.round(Number(body.budget) || 0);
+  const notes = [
+    w.kind === "day" ? "Day use (same day)." : "",
+    arrival ? `Expected arrival ${arrival}.` : "",
+    departure ? `Expected check-out ${departure}.` : "",
+    budget > 0 ? `Guest budget ₹${budget} (${body.budgetMode === "night" ? "per night" : "whole stay"}).` : "",
+    clean(body.notes, 500),
+  ].filter(Boolean).join(" ");
+  const [rules, dayPct] = await Promise.all([getRules(), getDayUsePercent()]);
   const now = new Date().toISOString();
   const booking: Booking = {
     id: newId(),
@@ -57,10 +69,10 @@ export async function POST(req: Request) {
     // Priced from the owner's price list, so the amounts are ready when the owner opens the request.
     rooms: rooms.map((roomId) => ({
       roomId,
-      amount: quote(roomId, checkIn, checkOut, all.find((r) => r.id === roomId)?.baseRate ?? null, rules).total,
+      amount: priceWindow(roomId, all.find((r) => r.id === roomId)?.baseRate ?? null, rules, w, dayPct).total,
     })),
-    start: `${checkIn}T${ADMIN.checkInTime}`,
-    end: `${checkOut}T${ADMIN.checkOutTime}`,
+    start: w.start,
+    end: w.end,
     adults: Math.min(50, Math.max(1, Number(body.adults) || 1)),
     children: Math.min(50, Math.max(0, Number(body.children) || 0)),
     advance: 0,

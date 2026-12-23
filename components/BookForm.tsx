@@ -7,7 +7,9 @@ import { useBooking } from "@/lib/booking-context";
 import type { Room } from "@/lib/rooms";
 import type { RateRule } from "@/lib/types";
 import type { Busy } from "@/lib/public-data";
-import { roomBusy, stayQuote } from "@/lib/public-pricing";
+import { roomBusy } from "@/lib/public-pricing";
+import { DAY_USE, priceWindow, stayWindow } from "@/lib/stay";
+import StayTypeSwitch from "./StayTypeSwitch";
 import { money } from "@/lib/time";
 import { hijriLabel, nightsBetween, todayISO } from "@/lib/hijri";
 import { buildMessage, whatsappUrl } from "@/lib/whatsapp";
@@ -16,7 +18,7 @@ type Errors = Partial<Record<"name" | "phone" | "dates" | "rooms", string>>;
 
 const inputCls = "w-full rounded-xl border border-line bg-white px-4 py-3 text-base placeholder:text-slate/50";
 
-export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[]; rules: RateRule[]; busy: Busy[] }) {
+export default function BookForm({ rooms: ROOMS, rules, busy, dayPct }: { rooms: Room[]; rules: RateRule[]; busy: Busy[]; dayPct: number }) {
   const b = useBooking();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -32,12 +34,16 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
     () => new Set(ROOMS.filter((r) => roomBusy(busy, r.id, b.checkIn, b.checkOut, b.arrival, b.departure)).map((r) => r.id)),
     [ROOMS, busy, b.checkIn, b.checkOut, b.arrival, b.departure],
   );
+  const win = stayWindow(b.checkIn, b.checkOut, b.arrival, b.departure);
+  const w = win && win.ok ? win.w : null;
+  const day = w?.kind === "day";
   const estimates = useMemo(() => {
-    const per = rooms.map((r) => ({ room: r, total: stayQuote(r.id, r.rate, rules, b.checkIn, b.checkOut)?.total ?? null }));
+    const per = rooms.map((r) => ({ room: r, total: w ? priceWindow(r.id, r.rate, rules, w, dayPct).total : null }));
     const known = per.length > 0 && per.every((p) => p.total != null);
     return { per, total: known ? per.reduce((s, p) => s + (p.total ?? 0), 0) : null };
-  }, [rooms, rules, b.checkIn, b.checkOut]);
-  const nights = nightsBetween(b.checkIn, b.checkOut);
+  }, [rooms, rules, w, dayPct]);
+  const nights = w && !day ? nightsBetween(b.checkIn, b.checkOut) : 0;
+  const stayLabel = day ? "this day use" : `${nights} night${nights === 1 ? "" : "s"}`;
   const today = todayISO();
 
   function submit(e: React.FormEvent) {
@@ -46,7 +52,9 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
     const next: Errors = {};
     if (name.trim().length < 2) next.name = "Enter your full name.";
     if (digits.length < 10) next.phone = "Enter a WhatsApp number with at least 10 digits.";
-    if (!b.checkIn || !b.checkOut || nights < 1) next.dates = "Choose a check-in date and a later check-out date.";
+    if (!b.checkIn) next.dates = b.dayUse ? "Choose the date." : "Choose a check-in date and a later check-out date.";
+    else if (!win) next.dates = "Choose a check-in date and a later check-out date.";
+    else if (!win.ok) next.dates = win.reason;
     if (rooms.length === 0) next.rooms = "Choose at least one room.";
     else if (rooms.some((r) => takenIds.has(r.id))) next.rooms = "A room you chose is booked for these dates. Remove it or change your dates.";
     setErrors(next);
@@ -60,8 +68,11 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
         city: city.trim(),
         checkIn: b.checkIn,
         checkOut: b.checkOut,
-        arrival,
-        departure,
+        arrival: day && w ? w.start.slice(11) : arrival,
+        departure: day && w ? w.end.slice(11) : departure,
+        dayUse: day,
+        budget: Number(b.budget) > 0 ? Number(b.budget) : 0,
+        budgetMode: b.budgetMode,
         adults: b.adults,
         children: b.children,
         rooms,
@@ -83,8 +94,10 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
         city: city.trim(),
         checkIn: b.checkIn,
         checkOut: b.checkOut,
-        arrival,
-        departure,
+        arrival: day && w ? w.start.slice(11) : arrival,
+        departure: day && w ? w.end.slice(11) : departure,
+        budget: Number(b.budget) > 0 ? Number(b.budget) : 0,
+        budgetMode: b.budgetMode,
         adults: b.adults,
         children: b.children,
         roomIds: rooms.map((r) => r.id),
@@ -135,7 +148,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
           {ROOMS.map((r) => {
             const on = b.selected.includes(r.id);
             const taken = takenIds.has(r.id);
-            const est = stayQuote(r.id, r.rate, rules, b.checkIn, b.checkOut)?.total ?? null;
+            const est = w ? priceWindow(r.id, r.rate, rules, w, dayPct).total : null;
             return (
               <li key={r.id} className={`flex items-center gap-4 py-3.5 ${taken && !on ? "opacity-60" : ""}`}>
                 <input
@@ -152,7 +165,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
                     {r.typeLabel}, sleeps {r.sleeps}
                   </span>
                   <span className={`block text-sm ${taken ? "text-rust" : "text-gold"}`}>
-                    {taken ? "Booked for these dates" : est != null ? `${money(est)} for your stay` : r.rate != null ? `${money(r.rate)} a night` : "Rate on request"}
+                    {taken ? "Booked for these dates" : est != null ? `${money(est)} {day ? "for the day" : "for your stay"}` : r.rate != null ? `${money(r.rate)} a night` : "Rate on request"}
                   </span>
                 </label>
                 <Link href={`/rooms/${r.id}`} className="text-sm text-slate underline underline-offset-4 hover:text-ink">
@@ -163,9 +176,9 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
           })}
         </ul>
         {errors.rooms && <p role="alert" className="mt-3 text-sm text-rust">{errors.rooms}</p>}
-        {rooms.length > 0 && nights > 0 && (
+        {rooms.length > 0 && w && (
           <div className="mt-6 rounded-2xl bg-ink p-5 text-white">
-            <p className="text-sm text-white/70">Estimated total for {nights} night{nights === 1 ? "" : "s"}</p>
+            <p className="text-sm text-white/70">Estimated total for {stayLabel}</p>
             <p className="font-display text-4xl text-brass">{estimates.total == null ? "Rate on request" : money(estimates.total)}</p>
             <p className="mt-1 text-sm text-white/70">We confirm the final amount with you on WhatsApp.</p>
           </div>
@@ -201,21 +214,23 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
             <input className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" />
           </label>
 
-          <label className="block">
-            <span className="mb-1.5 block text-sm font-medium">Check-in</span>
+          <div className="col-span-2">
+            <StayTypeSwitch />
+          </div>
+
+          <label className={`block ${b.dayUse ? "col-span-2" : ""}`}>
+            <span className="mb-1.5 block text-sm font-medium">{b.dayUse ? "Date" : "Check-in"}</span>
             <input
               type="date"
               min={today}
               className={inputCls}
               value={b.checkIn}
-              onChange={(e) => {
-                b.setCheckIn(e.target.value);
-                if (b.checkOut && b.checkOut <= e.target.value) b.setCheckOut("");
-              }}
+              onChange={(e) => b.setCheckIn(e.target.value)}
             />
             <span className="mt-1 block h-4 text-xs text-gold">{hijriLabel(b.checkIn)}</span>
           </label>
 
+          {!b.dayUse && (
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">Check-out</span>
             <input type="date" min={b.checkIn || today} className={inputCls} value={b.checkOut} onChange={(e) => b.setCheckOut(e.target.value)} />
@@ -224,6 +239,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
               {nights > 0 && ` · ${nights} night${nights === 1 ? "" : "s"}`}
             </span>
           </label>
+          )}
           {errors.dates && <p className="col-span-2 -mt-3 text-sm text-rust">{errors.dates}</p>}
 
           <label className="block">
@@ -246,16 +262,16 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
 
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">
-              Arrival time <span className="font-normal text-slate">(optional)</span>
+              Arrival time {!b.dayUse && <span className="font-normal text-slate">(optional)</span>}
             </span>
-            <input type="time" className={inputCls} value={arrival} onChange={(e) => b.setArrival(e.target.value)} />
+            <input type="time" className={inputCls} value={b.dayUse ? arrival || DAY_USE.defaultStart : arrival} onChange={(e) => b.setArrival(e.target.value)} />
           </label>
 
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">
-              Check-out time <span className="font-normal text-slate">(optional)</span>
+              {b.dayUse ? "Leave by" : "Check-out time"} {!b.dayUse && <span className="font-normal text-slate">(optional)</span>}
             </span>
-            <input type="time" className={inputCls} value={departure} onChange={(e) => b.setDeparture(e.target.value)} />
+            <input type="time" className={inputCls} value={b.dayUse ? departure || DAY_USE.defaultEnd : departure} onChange={(e) => b.setDeparture(e.target.value)} />
           </label>
 
           <label className="col-span-2 block">

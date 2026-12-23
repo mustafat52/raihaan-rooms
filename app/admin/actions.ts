@@ -16,7 +16,7 @@ import { getBlocks, getBookings } from "@/lib/data";
 import { findConflicts, type Conflict } from "@/lib/availability";
 import { ROOMS } from "@/lib/rooms";
 import { DT_RE, fmtDT, newId } from "@/lib/time";
-import type { Block, Booking, BookingStatus, RateRule, RoomEdits, RoomSetting } from "@/lib/types";
+import type { Block, Booking, BookingStatus, RateRule, RoomEdits, RoomSetting, SiteSettings } from "@/lib/types";
 import { deletePhoto, isAllowedPhoto, isUploaded, savePhoto, sniff } from "@/lib/storage";
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
@@ -207,6 +207,15 @@ export async function saveRoom(roomId: string, patch: { baseRate?: number | null
   }
   if (typeof patch.active === "boolean") next.active = patch.active;
   await db.put("rooms", roomId, next);
+  refresh();
+  return { ok: true };
+}
+
+export async function saveDayUsePercent(percent: number): Promise<Result> {
+  await requireAdmin();
+  const n = Math.round(Number(percent));
+  if (!Number.isFinite(n) || n < 10 || n > 100) return { ok: false, error: "Enter a percentage from 10 to 100." };
+  await db.put<SiteSettings>("settings", "site", { id: "site", dayUsePercent: n });
   refresh();
   return { ok: true };
 }

@@ -1,9 +1,8 @@
-import { ADMIN } from "./admin-config";
-import { overlaps } from "./availability";
 import { nightPrice, quote } from "./pricing";
 import type { Busy } from "./public-data";
 import type { RateRule } from "./types";
-import { addDays, joinDT } from "./time";
+import { stayWindow, windowBusy } from "./stay";
+import { addDays } from "./time";
 
 /** Is the room taken at any point between these two dates (check-in and check-out times applied)? */
 export function roomBusy(
@@ -14,9 +13,9 @@ export function roomBusy(
   arrival = "",
   departure = "",
 ): boolean {
-  if (!checkIn || !checkOut || checkOut <= checkIn) return false;
-  const a = { start: joinDT(checkIn, arrival || ADMIN.checkInTime), end: joinDT(checkOut, departure || ADMIN.checkOutTime) };
-  return busy.some((b) => b.roomId === roomId && overlaps(a, b));
+  const r = stayWindow(checkIn, checkOut, arrival, departure);
+  if (!r || !r.ok) return false;
+  return windowBusy(busy, roomId, r.w);
 }
 
 /** The first arrival date on or after `from` when the room is free for this many nights (looks half a year ahead). */
@@ -48,6 +47,7 @@ export function priceSummary(roomId: string, base: number | null, rules: RateRul
   return { base, low, high };
 }
 
+/** Overnight stays only. Day use is priced with priceWindow in lib/stay.ts. */
 export function stayQuote(roomId: string, base: number | null, rules: RateRule[], checkIn: string, checkOut: string) {
   if (!checkIn || !checkOut || checkOut <= checkIn) return null;
   return quote(roomId, checkIn, checkOut, base, rules);

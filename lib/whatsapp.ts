@@ -1,6 +1,7 @@
 import { SITE } from "./config";
 import { hijriLabel, nightsBetween, prettyDate } from "./hijri";
 import type { Room } from "./rooms";
+import { fmtTime } from "./time";
 
 export type BookingRequest = {
   name: string;
@@ -11,6 +12,9 @@ export type BookingRequest = {
   checkOut: string;
   arrival: string;
   departure: string;
+  dayUse?: boolean;
+  budget?: number;
+  budgetMode?: "stay" | "night";
   adults: number;
   children: number;
   rooms: Room[];
@@ -34,11 +38,21 @@ export function buildMessage(b: BookingRequest): string {
     line("ITS", b.its),
     line("From", b.city),
     "",
-    `Check-in: ${prettyDate(b.checkIn)} (${hijriLabel(b.checkIn)})`,
-    `Check-out: ${prettyDate(b.checkOut)} (${hijriLabel(b.checkOut)})`,
-    `Nights: ${nights}`,
-    line("Expected arrival", b.arrival),
-    line("Expected check-out", b.departure),
+    ...(b.dayUse
+      ? [
+          `*Day use (same day)*`,
+          `Date: ${prettyDate(b.checkIn)} (${hijriLabel(b.checkIn)})`,
+          line("Arrive at", b.arrival ? fmtTime(b.arrival) : ""),
+          line("Leave by", b.departure ? fmtTime(b.departure) : ""),
+        ]
+      : [
+          `Check-in: ${prettyDate(b.checkIn)} (${hijriLabel(b.checkIn)})`,
+          `Check-out: ${prettyDate(b.checkOut)} (${hijriLabel(b.checkOut)})`,
+          `Nights: ${nights}`,
+          line("Expected arrival", b.arrival),
+          line("Expected check-out", b.departure),
+        ]),
+    b.budget ? `Budget: ${inr(b.budget)} (${b.budgetMode === "night" ? "per night" : "whole stay"})` : "",
     `Guests: ${b.adults} adult${b.adults === 1 ? "" : "s"}${
       b.children ? `, ${b.children} child${b.children === 1 ? "" : "ren"}` : ""
     }`,

@@ -28,6 +28,10 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
 
   function pick(d: string) {
     setNote("");
+    if (b.dayUse) {
+      b.setCheckIn(d);
+      return;
+    }
     if (!b.checkIn || b.checkOut || d <= b.checkIn) {
       b.setCheckIn(d);
       b.setCheckOut("");

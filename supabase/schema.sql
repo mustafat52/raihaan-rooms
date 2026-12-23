@@ -8,3 +8,6 @@ create table if not exists public.docs (
 );
 -- The site talks to this table only with the secret service key, so lock it from everyone else.
 alter table public.docs enable row level security;
+
+-- Only the server's secret key (service_role) may use this table. Safe to run even if it already can.
+grant all on table public.docs to service_role;
