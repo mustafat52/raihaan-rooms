@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import type { AdminRoom } from "@/lib/data";
 import type { RateRule } from "@/lib/types";
 import { deleteRule, saveRoom, saveRule, type RuleInput } from "@/app/admin/actions";
@@ -13,7 +13,12 @@ import { btnDark, btnLight, field } from "./Bits";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-const ruleWhat = (r: RateRule) => (r.mode === "set" ? `${money(r.value)} per night` : `${r.value >= 0 ? "+" : ""}${r.value}% on the base price`);
+const ruleWhat = (r: RateRule) =>
+  r.mode === "set"
+    ? `${money(r.value)} per night`
+    : r.value >= 0
+      ? `${r.value}% higher than normal`
+      : `${Math.abs(r.value)}% lower than normal`;
 
 export default function RatesManager({ rooms, rules, today }: { rooms: AdminRoom[]; rules: RateRule[]; today: string }) {
   return (
@@ -75,33 +80,80 @@ const blank = (): RuleInput => ({
 function Rules({ rooms, rules }: { rooms: AdminRoom[]; rules: RateRule[] }) {
   const [form, setForm] = useState<RuleInput | null>(null);
   const [error, setError] = useState("");
+  const [showRooms, setShowRooms] = useState(false);
   const [busy, go] = useTransition();
   const set = (p: Partial<RuleInput>) => setForm((f) => (f ? { ...f, ...p } : f));
-  const lbl = "mb-1.5 block text-sm font-medium";
+  const lbl = "mb-2 block text-sm font-semibold";
   const nameOf = (id: string) => rooms.find((r) => r.id === id)?.name ?? id;
+
+  const openForm = (next: RuleInput) => {
+    setForm(next);
+    setShowRooms(next.roomIds.length > 0);
+    setError("");
+  };
+
+  const autoName = (f: RuleInput) =>
+    f.kind === "weekday"
+      ? f.weekdays.length === 2 && f.weekdays.includes(5) && f.weekdays.includes(6)
+        ? "Weekend price"
+        : "Weekly special price"
+      : f.kind === "dates"
+        ? "Special date price"
+        : "Festival price";
+
+  const summary = (f: RuleInput) => {
+    const when =
+      f.kind === "weekday"
+        ? f.weekdays.length
+          ? `Every ${[...f.weekdays].sort((a, b) => a - b).map((d) => DAYS[d]).join(" and ")}`
+          : "Pick at least one day"
+        : f.kind === "dates"
+          ? f.from
+            ? f.to && f.to !== f.from
+              ? `From ${f.from} to ${f.to}`
+              : `On ${f.from}`
+            : "Pick a date"
+          : "On the selected Fatemi dates";
+    const price =
+      f.mode === "set"
+        ? f.value > 0
+          ? `rooms will cost ${money(f.value)} per night`
+          : "enter the fixed price"
+        : f.value > 0
+          ? `rooms will cost ${f.value}% more than normal`
+          : f.value < 0
+            ? `rooms will cost ${Math.abs(f.value)}% less than normal`
+            : "choose how much the price changes";
+    const where = f.roomIds.length ? f.roomIds.map(nameOf).join(", ") : "All rooms";
+    return `${when}, ${where === "All rooms" ? "all rooms" : where} — ${price}.`;
+  };
+
+  const invalid = (f: RuleInput) =>
+    (f.kind === "weekday" && f.weekdays.length === 0) ||
+    (f.kind === "dates" && (!f.from || !f.to)) ||
+    f.value === 0 ||
+    (f.mode === "set" && f.value < 0);
 
   return (
     <section>
       <div className="flex items-end justify-between gap-3">
         <div>
           <h2 className="text-3xl">Special prices</h2>
-          <p className="mb-3 text-sm text-slate">Weekends, festivals, particular dates. Festival and date prices win over weekend prices.</p>
+          <p className="mb-3 text-sm text-slate">Charge more on busy days, or less on quiet days.</p>
         </div>
-        {!form && <button onClick={() => { setForm(blank()); setError(""); }} className={`${btnDark} mb-3`}><Plus size={18} aria-hidden /> Add</button>}
+        {!form && <button onClick={() => openForm(blank())} className={`${btnDark} mb-3`}><Plus size={18} aria-hidden /> Add</button>}
       </div>
 
       {rules.length === 0 && !form && <p className="rounded-3xl border border-dashed border-line p-6 text-center text-slate">No special prices yet. Every day uses the normal price.</p>}
       <ul className="space-y-2">
         {rules.map((r) => (
-          <li key={r.id} className="flex items-start justify-between gap-3 rounded-2xl border border-line bg-white p-4">
+          <li key={r.id} className="flex items-start justify-between gap-3 rounded-2xl border border-line bg-white p-4 shadow-card">
             <div className="min-w-0">
               <p className="font-medium">{r.name}</p>
-              <p className="text-sm">{ruleWhat(r)}</p>
-              <p className="text-sm text-slate">{ruleWhen(r)}</p>
-              <p className="text-xs text-slate">{r.roomIds.length ? r.roomIds.map(nameOf).join(", ") : "All rooms"}</p>
+              <p className="text-sm text-slate">{ruleWhen(r)} · {ruleWhat(r)} · {r.roomIds.length ? r.roomIds.map(nameOf).join(", ") : "All rooms"}</p>
             </div>
             <div className="flex shrink-0 gap-1">
-              <button aria-label={`Edit ${r.name}`} className="grid h-11 w-11 place-items-center rounded-full hover:bg-sand" onClick={() => { setForm({ ...r }); setError(""); }}><Pencil size={18} /></button>
+              <button aria-label={`Edit ${r.name}`} className="grid h-11 w-11 place-items-center rounded-full hover:bg-sand" onClick={() => openForm({ ...r })}><Pencil size={18} /></button>
               <button aria-label={`Delete ${r.name}`} disabled={busy} className="grid h-11 w-11 place-items-center rounded-full text-rust hover:bg-rust-soft"
                 onClick={() => { if (confirm(`Delete "${r.name}"?`)) go(async () => { await deleteRule(r.id); }); }}><Trash2 size={18} /></button>
             </div>
@@ -111,102 +163,147 @@ function Rules({ rooms, rules }: { rooms: AdminRoom[]; rules: RateRule[] }) {
 
       {form && (
         <form
-          className="mt-4 space-y-4 rounded-3xl border border-ink bg-white p-5"
+          className="mt-4 space-y-6 rounded-3xl border border-line bg-white p-5 shadow-raised"
           onSubmit={(e) => {
             e.preventDefault();
             setError("");
-            go(async () => { const r = await saveRule(form); if (r.ok) setForm(null); else setError(r.error); });
+            const payload = { ...form, name: form.name.trim() || autoName(form) };
+            go(async () => { const r = await saveRule(payload); if (r.ok) setForm(null); else setError(r.error); });
           }}
         >
-          <h3 className="text-2xl">{form.id ? "Edit special price" : "New special price"}</h3>
+          <div>
+            <h3 className="text-2xl">{form.id ? "Edit special price" : "Add a special price"}</h3>
+            <p className="mt-1 text-sm text-slate">Answer three simple questions. We’ll do the rest.</p>
+          </div>
           {error && <p role="alert" className="rounded-xl bg-rust-soft px-3 py-2 text-sm text-rust">{error}</p>}
-          <div>
-            <label className={lbl} htmlFor="r-name">Name</label>
-            <input id="r-name" className={field} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Weekend, Ashara, Diwali" required />
-          </div>
 
           <div>
-            <p className={lbl}>When</p>
-            <div className={`grid gap-2 ${form.kind === "hijri" ? "grid-cols-3" : "grid-cols-2"}`}>
-              {/* The Fatemi option is only offered when editing an older price that already uses it. */}
-              {(([["weekday", "Days of week"], ["dates", "Dates"], ["hijri", "Fatemi date"]] as const).filter(([k]) => k !== "hijri" || form.kind === "hijri")).map(([k, t]) => (
-                <button type="button" key={k} aria-pressed={form.kind === k} onClick={() => set({ kind: k })}
-                  className={`min-h-11 rounded-xl border px-2 text-sm ${form.kind === k ? "border-ink bg-ink text-white" : "border-line"}`}>{t}</button>
-              ))}
-            </div>
-          </div>
-
-          {form.kind === "weekday" && (
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Days">
-              {DAYS.map((d, i) => {
-                const on = form.weekdays.includes(i);
-                return <button type="button" key={d} aria-pressed={on} className={`min-h-11 min-w-14 rounded-full border px-3 text-sm ${on ? "border-palm bg-palm text-white" : "border-line"}`}
-                  onClick={() => set({ weekdays: on ? form.weekdays.filter((x) => x !== i) : [...form.weekdays, i] })}>{d}</button>;
-              })}
-            </div>
-          )}
-
-          {form.kind === "dates" && (
-            <div className="grid grid-cols-2 gap-3">
-              <p className="col-span-2 -mb-1 text-sm text-slate">Choose English dates. The Fatemi date is shown under each one. For a single night, pick the same date twice.</p>
-              <div><label className={lbl} htmlFor="r-from">First night</label><input id="r-from" type="date" className={field} value={form.from} onChange={(e) => set({ from: e.target.value, to: form.to < e.target.value ? e.target.value : form.to })} required />{form.from && <p className="mt-1 text-sm text-gold">{fatemiLabel(form.from)}</p>}</div>
-              <div><label className={lbl} htmlFor="r-to">Last night</label><input id="r-to" type="date" className={field} min={form.from} value={form.to} onChange={(e) => set({ to: e.target.value })} required />{form.to && <p className="mt-1 text-sm text-gold">{fatemiLabel(form.to)}</p>}</div>
-            </div>
-          )}
-
-          {form.kind === "hijri" && (
-            <div className="space-y-3">
-              <div>
-                <label className={lbl} htmlFor="r-fest">Quick pick</label>
-                <select id="r-fest" className={field} defaultValue="" onChange={(e) => {
-                  const f = FESTIVALS[Number(e.target.value)];
-                  if (f) set({ hMonthFrom: f.fromM, hDayFrom: f.fromD, hMonthTo: f.toM, hDayTo: f.toD, name: form.name || f.name });
-                }}>
-                  <option value="" disabled>Choose a festival</option>
-                  {FESTIVALS.map((f, i) => <option key={f.name} value={i}>{f.name}</option>)}
-                </select>
-              </div>
-              <div className="grid grid-cols-[4.5rem_1fr] items-end gap-2">
-                <div><label className={lbl} htmlFor="h1d">From day</label><input id="h1d" type="number" min={1} max={30} className={field} value={form.hDayFrom} onChange={(e) => set({ hDayFrom: Number(e.target.value) })} /></div>
-                <div><label className={lbl} htmlFor="h1m">Month</label><select id="h1m" className={field} value={form.hMonthFrom} onChange={(e) => set({ hMonthFrom: Number(e.target.value) })}>{FATEMI_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></div>
-                <div><label className={lbl} htmlFor="h2d">To day</label><input id="h2d" type="number" min={1} max={30} className={field} value={form.hDayTo} onChange={(e) => set({ hDayTo: Number(e.target.value) })} /></div>
-                <div><label className={lbl} htmlFor="h2m">Month</label><select id="h2m" className={field} value={form.hMonthTo} onChange={(e) => set({ hMonthTo: Number(e.target.value) })}>{FATEMI_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></div>
-              </div>
-              <p className="text-xs text-slate">Repeats automatically every Hijri year.</p>
-            </div>
-          )}
-
-          <div>
-            <p className={lbl}>Price</p>
-            <div className="mb-2 grid grid-cols-2 gap-2">
-              {([["percent", "Change by %"], ["set", "Fixed price"]] as const).map(([k, t]) => (
-                <button type="button" key={k} aria-pressed={form.mode === k} onClick={() => set({ mode: k, value: k === "set" ? 0 : 20 })}
-                  className={`min-h-11 rounded-xl border text-sm ${form.mode === k ? "border-ink bg-ink text-white" : "border-line"}`}>{t}</button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-slate">{form.mode === "set" ? "₹" : "%"}</span>
-              <input aria-label="Price value" type="number" inputMode="numeric" className={`${field} max-w-40`} value={form.value || ""} onChange={(e) => set({ value: Number(e.target.value) })} required />
-              <span className="text-sm text-slate">{form.mode === "set" ? "per night" : "e.g. 20 adds 20%, -10 gives 10% off"}</span>
-            </div>
-          </div>
-
-          <fieldset>
-            <legend className={lbl}>Rooms</legend>
-            <label className="mb-2 flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="accent-[#1f2733]" checked={form.roomIds.length === 0} onChange={() => set({ roomIds: [] })} /> All rooms</label>
+            <p className={lbl}>1. When?</p>
             <div className="grid grid-cols-2 gap-2">
-              {rooms.map((r) => (
-                <label key={r.id} className="flex min-h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm">
-                  <input type="checkbox" className="accent-[#1f2733]" checked={form.roomIds.includes(r.id)}
-                    onChange={() => set({ roomIds: form.roomIds.includes(r.id) ? form.roomIds.filter((x) => x !== r.id) : [...form.roomIds, r.id] })} />{r.name}
-                </label>
+              {(([["weekday", "Every week"], ["dates", "Specific dates"], ["hijri", "Fatemi dates"]] as const).filter(([k]) => k !== "hijri" || form.kind === "hijri")).map(([k, t]) => (
+                <button type="button" key={k} aria-pressed={form.kind === k} onClick={() => set({ kind: k })}
+                  className={`min-h-12 rounded-2xl border px-3 text-sm font-medium transition active:scale-[0.98] ${form.kind === k ? "border-ink bg-ink text-white shadow-card" : "border-line bg-white hover:bg-sand-2"}`}>{t}</button>
               ))}
             </div>
-          </fieldset>
+
+            {form.kind === "weekday" && (
+              <div className="mt-3">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Days">
+                  {DAYS.map((d, i) => {
+                    const on = form.weekdays.includes(i);
+                    return <button type="button" key={d} aria-pressed={on} className={`min-h-11 min-w-14 rounded-full border px-3 text-sm font-medium transition active:scale-95 ${on ? "border-palm bg-palm text-white shadow-card" : "border-line bg-white hover:bg-sand-2"}`}
+                      onClick={() => set({ weekdays: on ? form.weekdays.filter((x) => x !== i) : [...form.weekdays, i] })}>{d}</button>;
+                  })}
+                </div>
+                <p className="mt-2 text-xs text-slate">Weekend is already selected. Tap days to change them.</p>
+              </div>
+            )}
+
+            {form.kind === "dates" && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div><label className={lbl} htmlFor="r-from">From</label><input id="r-from" type="date" className={field} value={form.from} onChange={(e) => set({ from: e.target.value, to: !form.to || form.to < e.target.value ? e.target.value : form.to })} required />{form.from && <p className="mt-1 text-xs text-gold">{fatemiLabel(form.from)}</p>}</div>
+                <div><label className={lbl} htmlFor="r-to">To</label><input id="r-to" type="date" className={field} min={form.from} value={form.to} onChange={(e) => set({ to: e.target.value })} required />{form.to && <p className="mt-1 text-xs text-gold">{fatemiLabel(form.to)}</p>}</div>
+                <p className="col-span-2 text-xs text-slate">For one night, keep both dates the same.</p>
+              </div>
+            )}
+
+            {form.kind === "hijri" && (
+              <div className="mt-3 space-y-3">
+                <div>
+                  <label className={lbl} htmlFor="r-fest">Festival</label>
+                  <select id="r-fest" className={field} defaultValue="" onChange={(e) => {
+                    const f = FESTIVALS[Number(e.target.value)];
+                    if (f) set({ hMonthFrom: f.fromM, hDayFrom: f.fromD, hMonthTo: f.toM, hDayTo: f.toD, name: form.name || f.name });
+                  }}>
+                    <option value="" disabled>Choose a festival</option>
+                    {FESTIVALS.map((f, i) => <option key={f.name} value={i}>{f.name}</option>)}
+                  </select>
+                </div>
+                <details className="rounded-2xl border border-line bg-sand-2/50 p-3">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium">Adjust Fatemi dates <ChevronDown size={18} aria-hidden /></summary>
+                  <div className="mt-3 grid grid-cols-[4.5rem_1fr] items-end gap-2">
+                    <div><label className={lbl} htmlFor="h1d">From day</label><input id="h1d" type="number" min={1} max={30} className={field} value={form.hDayFrom} onChange={(e) => set({ hDayFrom: Number(e.target.value) })} /></div>
+                    <div><label className={lbl} htmlFor="h1m">Month</label><select id="h1m" className={field} value={form.hMonthFrom} onChange={(e) => set({ hMonthFrom: Number(e.target.value) })}>{FATEMI_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></div>
+                    <div><label className={lbl} htmlFor="h2d">To day</label><input id="h2d" type="number" min={1} max={30} className={field} value={form.hDayTo} onChange={(e) => set({ hDayTo: Number(e.target.value) })} /></div>
+                    <div><label className={lbl} htmlFor="h2m">Month</label><select id="h2m" className={field} value={form.hMonthTo} onChange={(e) => set({ hMonthTo: Number(e.target.value) })}>{FATEMI_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></div>
+                  </div>
+                  <p className="mt-2 text-xs text-slate">Repeats automatically every Hijri year.</p>
+                </details>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <p className={lbl}>2. How much?</p>
+            {form.mode === "percent" ? (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  {[10, 20, 30, -10].map((v) => (
+                    <button type="button" key={v} aria-pressed={form.value === v} onClick={() => set({ value: v })}
+                      className={`min-h-11 rounded-full border px-4 text-sm font-semibold transition active:scale-95 ${form.value === v ? "border-palm bg-palm text-white shadow-card" : "border-line bg-white hover:bg-sand-2"}`}>
+                      {v > 0 ? `${v}% more` : `${Math.abs(v)}% less`}
+                    </button>
+                  ))}
+                  <label className="flex min-h-11 items-center gap-1 rounded-full border border-line bg-white px-3 text-sm">
+                    <input aria-label="Custom percent" type="number" inputMode="numeric" className="w-16 bg-transparent text-center font-semibold outline-none" value={form.value || ""} onChange={(e) => set({ value: Number(e.target.value) })} />%
+                  </label>
+                </div>
+                <button type="button" className="mt-2 text-sm font-medium text-gold underline underline-offset-4" onClick={() => set({ mode: "set", value: 0 })}>Use a fixed price instead</button>
+              </>
+            ) : (
+              <>
+                <label className="flex max-w-56 items-center gap-2 rounded-2xl border border-line bg-white px-4 py-1 shadow-card focus-within:ring-2 focus-within:ring-brass/50">
+                  <span className="text-slate">₹</span>
+                  <input aria-label="Fixed price per night" type="number" inputMode="numeric" min={1} className="min-h-11 w-full bg-transparent font-semibold outline-none" value={form.value || ""} placeholder="2,500" onChange={(e) => set({ value: Number(e.target.value) })} />
+                  <span className="whitespace-nowrap text-sm text-slate">/ night</span>
+                </label>
+                <button type="button" className="mt-2 text-sm font-medium text-gold underline underline-offset-4" onClick={() => set({ mode: "percent", value: 20 })}>Use a percentage instead</button>
+              </>
+            )}
+          </div>
+
+          <div>
+            <p className={lbl}>3. Which rooms?</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" aria-pressed={!showRooms} onClick={() => { setShowRooms(false); set({ roomIds: [] }); }}
+                className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border px-3 text-sm font-medium transition active:scale-[0.98] ${!showRooms ? "border-ink bg-ink text-white shadow-card" : "border-line bg-white hover:bg-sand-2"}`}>
+                {!showRooms && <Check size={17} aria-hidden />} All rooms
+              </button>
+              <button type="button" aria-pressed={showRooms} onClick={() => setShowRooms(true)}
+                className={`min-h-12 rounded-2xl border px-3 text-sm font-medium transition active:scale-[0.98] ${showRooms ? "border-ink bg-ink text-white shadow-card" : "border-line bg-white hover:bg-sand-2"}`}>
+                Choose rooms
+              </button>
+            </div>
+            {showRooms && (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {rooms.map((r) => {
+                  const on = form.roomIds.includes(r.id);
+                  return (
+                    <button type="button" key={r.id} aria-pressed={on}
+                      onClick={() => set({ roomIds: on ? form.roomIds.filter((x) => x !== r.id) : [...form.roomIds, r.id] })}
+                      className={`flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-3 text-left text-sm font-medium transition active:scale-[0.98] ${on ? "border-palm bg-palm-soft shadow-card" : "border-line bg-white hover:bg-sand-2"}`}>
+                      {r.name}{on && <Check size={17} aria-hidden />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {showRooms && form.roomIds.length === 0 && <p className="mt-2 text-xs text-slate">No rooms chosen yet — this will apply to all rooms.</p>}
+          </div>
+
+          <div className="rounded-2xl border border-brass/40 bg-amber-soft/60 px-4 py-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gold">In simple words</p>
+            <p className="mt-1 font-medium">{summary(form)}</p>
+          </div>
+
+          <details>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium text-slate">Name it (optional) <ChevronDown size={18} aria-hidden /></summary>
+            <input id="r-name" aria-label="Special price name" className={`${field} mt-2`} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder={`${autoName(form)} (auto)`} />
+          </details>
 
           <div className="flex gap-3">
             <button type="button" className={btnLight} onClick={() => setForm(null)}>Cancel</button>
-            <button type="submit" disabled={busy} className={`${btnDark} flex-1`}>{busy ? "Saving..." : "Save price"}</button>
+            <button type="submit" disabled={busy || invalid(form)} className={`${btnDark} flex-1 disabled:cursor-not-allowed disabled:opacity-50`}>{busy ? "Saving..." : "Save special price"}</button>
           </div>
         </form>
       )}
