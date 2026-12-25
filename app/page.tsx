@@ -1,14 +1,23 @@
 import Link from "next/link";
-import { ArrowRight, BedDouble, CheckCheck, MessageCircle } from "lucide-react";
+import { ArrowRight, BedDouble, CheckCheck, Footprints, MessageCircle, School, KeyRound } from "lucide-react";
+import { SITE } from "@/lib/config";
 import AvailabilityBar from "@/components/AvailabilityBar";
 import Cover from "@/components/Cover";
+import Photo from "@/components/Photo";
 import PriceTag from "@/components/PriceTag";
 import WalkRuler from "@/components/WalkRuler";
 import { getPublicData } from "@/lib/public-data";
 import { priceSummary } from "@/lib/public-pricing";
 import { todayIST } from "@/lib/time";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+
+const FACTS = (count: number) => [
+  { icon: Footprints, title: "78 metres", text: "to Najmi Masjid" },
+  { icon: School, title: "5 minutes", text: "on foot to Al Jamea-tus-Saifiyah" },
+  { icon: BedDouble, title: `${count} rooms`, text: "singles to apartments with a kitchen" },
+  { icon: KeyRound, title: "Family run", text: "confirmed with you directly" },
+];
 
 const STEPS = [
   { icon: BedDouble, title: "Pick your rooms", text: "Add one or more rooms and the dates you need." },
@@ -18,6 +27,8 @@ const STEPS = [
 
 export default async function Home() {
   const { rooms: ROOMS, rules } = await getPublicData();
+  const inset = ROOMS.find((r) => r.id === "303")?.images[0] ?? ROOMS[0]?.images[0];
+  const mosaic = ROOMS.filter((r) => r.images.length > 1).slice(0, 5).map((r) => ({ id: r.id, name: r.name, src: r.images[1] }));
   const featured = ["g2", "303", "501-b"].map((id) => ROOMS.find((r) => r.id === id)).filter((r): r is NonNullable<typeof r> => !!r);
 
   return (
@@ -44,12 +55,16 @@ export default async function Home() {
 
           <div className="relative mx-auto w-full max-w-sm md:mx-0 md:ml-auto md:aspect-[4/5] md:h-[min(36rem,calc(100svh-9rem))] md:w-auto md:max-w-none">
             <div className="arch absolute -right-3 top-3 h-full w-full border border-brass/70" aria-hidden />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/hero.jpg"
-              alt="The masjid and domed mazaar in Begampura, Surat"
-              className="arch relative aspect-[4/5] w-full object-cover object-[38%_center] md:aspect-auto md:h-full"
-            />
+            <div className="arch relative aspect-[4/5] w-full overflow-hidden md:aspect-auto md:h-full">
+              <Photo src="/hero.jpg" alt="The masjid and domed mazaar in Begampura, Surat" sizes="(min-width: 768px) 800px, 100vw" quality={78} priority className="object-cover object-[38%_center]" />
+            </div>
+            {inset && (
+              <div className="arch absolute -left-5 bottom-10 w-28 border-4 border-ink shadow-xl md:-left-12 md:w-40" aria-hidden>
+                <div className="relative aspect-[3/4] overflow-hidden arch">
+                  <Photo src={inset} alt="" sizes="160px" quality={60} className="object-cover" />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -57,6 +72,22 @@ export default async function Home() {
       <div className="relative z-10 -mt-9 px-5">
         <AvailabilityBar />
       </div>
+
+      <section aria-label="At a glance" className="mx-auto max-w-6xl px-5 pt-14">
+        <ul className="grid grid-cols-2 gap-x-6 gap-y-7 md:grid-cols-4">
+          {FACTS(ROOMS.length).map((f) => (
+            <li key={f.title} className="flex items-start gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-brass">
+                <f.icon size={20} aria-hidden />
+              </span>
+              <span>
+                <span className="block font-medium leading-snug">{f.title}</span>
+                <span className="block text-sm leading-snug text-slate">{f.text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="mx-auto max-w-6xl px-5 pt-24">
         <div className="flex items-end justify-between gap-4">
@@ -100,6 +131,25 @@ export default async function Home() {
         </div>
       </section>
 
+      {mosaic.length >= 4 && (
+        <section aria-labelledby="inside-h" className="mx-auto mt-24 max-w-6xl px-5">
+          <h2 id="inside-h" className="text-4xl md:text-5xl">A look inside</h2>
+          <div className="mt-8 grid grid-cols-2 gap-3 md:h-[34rem] md:grid-cols-4 md:grid-rows-2 md:gap-4">
+            {mosaic.map((m, i) => (
+              <Link
+                key={m.id}
+                href={`/rooms/${m.id}`}
+                className={`group relative block min-h-44 overflow-hidden bg-ink ${i === 0 ? "col-span-2 row-span-2 min-h-72 rounded-t-[999px] rounded-b-3xl" : "rounded-3xl"} ${i === 4 ? "max-md:col-span-2" : ""}`}
+              >
+                <Photo src={m.src} alt={`${m.name}`} sizes={i === 0 ? "(min-width: 768px) 560px, 92vw" : "(min-width: 768px) 280px, 46vw"} className="object-cover object-[50%_70%] transition-transform duration-700 group-hover:scale-105" />
+                <span className="absolute inset-0 bg-gradient-to-t from-deep/70 via-transparent to-transparent" aria-hidden />
+                <span className="absolute inset-x-0 bottom-0 p-4 font-display text-xl text-white md:text-2xl">{m.name}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="mt-24 bg-ink text-white">
         <div className="mx-auto grid max-w-6xl gap-12 px-5 py-20 md:grid-cols-[0.8fr_1.2fr] md:gap-20">
           <div>
@@ -112,6 +162,24 @@ export default async function Home() {
             </Link>
           </div>
           <WalkRuler limit={6} dark />
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 py-24 text-center">
+        <h2 className="mx-auto max-w-2xl text-4xl md:text-6xl">Planning a visit to Surat?</h2>
+        <p className="mx-auto mt-4 max-w-md text-lg text-slate">Tell us your dates and we will reply on WhatsApp with the room and the rate.</p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Link href="/book" className="inline-flex min-h-12 items-center rounded-full bg-ink px-8 font-semibold text-white hover:bg-navy-2">
+            Request a room
+          </Link>
+          <a
+            href={`https://wa.me/${SITE.whatsapp}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-12 items-center gap-2 rounded-full border border-ink/30 px-8 font-medium hover:bg-sand"
+          >
+            <MessageCircle size={18} aria-hidden /> Message us
+          </a>
         </div>
       </section>
     </main>

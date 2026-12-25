@@ -6,18 +6,16 @@ import type { RateRule } from "@/lib/types";
 import type { Busy } from "@/lib/public-data";
 import { useBooking } from "@/lib/booking-context";
 import { priceSummary, roomBusy } from "@/lib/public-pricing";
-import { stayWindow } from "@/lib/stay";
 import { fmtDate, todayIST } from "@/lib/time";
-import BudgetPlanner from "./BudgetPlanner";
+import AvailabilityBar from "./AvailabilityBar";
 import RoomCard from "./RoomCard";
 
-export default function RoomsExplorer({ rooms, rules, busy, dayPct }: { rooms: Room[]; rules: RateRule[]; busy: Busy[]; dayPct: number }) {
+export default function RoomsExplorer({ rooms, rules, busy }: { rooms: Room[]; rules: RateRule[]; busy: Busy[] }) {
   const b = useBooking();
   const [cat, setCat] = useState<"All" | RoomCategory>("All");
   const today = todayIST();
   const list = cat === "All" ? rooms : rooms.filter((r) => r.category === cat);
-  const win = stayWindow(b.checkIn, b.checkOut, b.arrival, b.departure);
-  const dated = !!win && win.ok;
+  const dated = !!b.checkIn && !!b.checkOut && b.checkOut > b.checkIn;
 
   const rows = useMemo(
     () =>
@@ -31,7 +29,9 @@ export default function RoomsExplorer({ rooms, rules, busy, dayPct }: { rooms: R
 
   return (
     <>
-      <BudgetPlanner rooms={rooms} rules={rules} busy={busy} dayPct={dayPct} />
+      <div className="mb-10">
+        <AvailabilityBar />
+      </div>
       <div className="-mx-5 overflow-x-auto px-5">
         <div role="tablist" aria-label="Room type" className="flex w-max gap-1 border-b border-line">
           {CATEGORIES.map((c) => (
@@ -51,12 +51,12 @@ export default function RoomsExplorer({ rooms, rules, busy, dayPct }: { rooms: R
       </div>
       <p className="mt-4 text-sm text-slate" aria-live="polite">
         {dated
-          ? `${free} of ${rows.length} room${rows.length === 1 ? "" : "s"} free ${b.dayUse ? `for day use on ${fmtDate(b.checkIn, "day")}` : `from ${fmtDate(b.checkIn, "day")} to ${fmtDate(b.checkOut, "day")}`}`
-          : `${rows.length} room${rows.length === 1 ? "" : "s"}. Choose your dates on the home page to see which are free.`}
+          ? `${free} of ${rows.length} room${rows.length === 1 ? "" : "s"} free from ${fmtDate(b.checkIn, "day")} to ${fmtDate(b.checkOut, "day")}`
+          : `${rows.length} room${rows.length === 1 ? "" : "s"}. Choose your dates above to see which are free.`}
       </p>
-      <div className="divide-y divide-line">
-        {rows.map(({ room, summary, taken }) => (
-          <RoomCard key={room.id} room={room} summary={summary} taken={taken} />
+      <div className="mt-8 grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">
+        {rows.map(({ room, summary, taken }, i) => (
+          <RoomCard key={room.id} room={room} summary={summary} taken={taken} priority={i < 3} />
         ))}
       </div>
     </>

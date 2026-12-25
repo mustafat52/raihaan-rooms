@@ -26,7 +26,7 @@ export default function BookingRow({
           <p className="truncate font-medium">{b.name}</p>
           <StatusBadge status={b.status} />
         </div>
-        <p className="mt-0.5 truncate text-sm text-slate">{roomNames.join(", ")}</p>
+        <p className="mt-0.5 truncate text-sm text-slate">{roomNames.length ? roomNames.join(", ") : "Room to be allotted"}</p>
         <p className="mt-2 text-sm">
           {fmtDate(datePart(b.start), "day")}, {fmtTime(timePart(b.start))} to {fmtDate(datePart(b.end), "day")}
           <span className="text-slate">

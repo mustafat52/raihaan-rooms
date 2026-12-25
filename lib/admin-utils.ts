@@ -1,5 +1,5 @@
 import { ADMIN } from "./admin-config";
-import { fmtDT, fmtDate, datePart } from "./time";
+import { fmtDT, fmtDate, fmtTime, datePart, timePart } from "./time";
 import type { Booking } from "./types";
 
 /** Turns "98765 43210" or "+91 98765 43210" into digits wa.me accepts. */
@@ -15,6 +15,9 @@ export function waLink(phone: string, text: string): string {
 }
 
 export function replyText(b: Booking, roomNames: string[]): string {
+  if (datePart(b.start) === datePart(b.end)) {
+    return `${ADMIN.greeting} ${b.name}, this is Raihan Rooms about your daytime request on ${fmtDT(b.start)} to ${fmtTime(timePart(b.end))}.`;
+  }
   const stay = `${fmtDate(datePart(b.start))} to ${fmtDate(datePart(b.end))}`;
   return `${ADMIN.greeting} ${b.name}, this is Raihan Rooms about your request for ${roomNames.join(", ")} (${stay}).`;
 }

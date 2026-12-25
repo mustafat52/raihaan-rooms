@@ -1,4 +1,5 @@
-import { getBlocks, getBookings, getDayUsePercent, getRooms, getRules } from "./data";
+import { unstable_cache } from "next/cache";
+import { getBlocks, getBookings, getRooms, getRules } from "./data";
 import type { Room } from "./rooms";
 import type { RateRule } from "./types";
 import { datePart, todayIST } from "./time";
@@ -6,8 +7,8 @@ import { datePart, todayIST } from "./time";
 /** Only what visitors may see: which rooms are taken and when. No names, phones or notes. */
 export type Busy = { roomId: string; start: string; end: string };
 
-export async function getPublicData(): Promise<{ rooms: Room[]; rules: RateRule[]; busy: Busy[]; dayPct: number }> {
-  const [rooms, rules, bookings, blocks, dayPct] = await Promise.all([getRooms(), getRules(), getBookings(), getBlocks(), getDayUsePercent()]);
+async function loadPublicData(): Promise<{ rooms: Room[]; rules: RateRule[]; busy: Busy[] }> {
+  const [rooms, rules, bookings, blocks] = await Promise.all([getRooms(), getRules(), getBookings(), getBlocks()]);
   const today = todayIST();
   const busy: Busy[] = [];
   for (const b of bookings) {
@@ -23,6 +24,11 @@ export async function getPublicData(): Promise<{ rooms: Room[]; rules: RateRule[
     rooms: rooms.filter((r) => r.active).map(({ baseRate, active: _a, ...r }) => ({ ...r, rate: baseRate })),
     rules,
     busy,
-    dayPct,
   };
 }
+
+/**
+ * Public pages share one cached copy for up to a minute, so a visit does not wait on the database.
+ * Anything the owner saves in the admin clears it straight away (tag "public").
+ */
+export const getPublicData = unstable_cache(loadPublicData, ["public-data-v1"], { revalidate: 60, tags: ["public"] });

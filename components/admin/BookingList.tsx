@@ -125,7 +125,7 @@ export default function BookingList({
                     <p className="text-lg font-medium">{b.name}</p>
                     <StatusBadge status={b.status} />
                   </div>
-                  <p className="text-sm text-slate">{names.join(", ")}</p>
+                  <p className="text-sm text-slate">{names.length ? names.join(", ") : "Room to be allotted"}</p>
                   <p className="mt-2 text-sm">
                     {fmtDate(datePart(b.start), "day")}, {fmtTime(timePart(b.start))} → {fmtDate(datePart(b.end), "day")},{" "}
                     {fmtTime(timePart(b.end))}

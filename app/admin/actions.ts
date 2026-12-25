@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import {
@@ -16,7 +16,7 @@ import { getBlocks, getBookings } from "@/lib/data";
 import { findConflicts, type Conflict } from "@/lib/availability";
 import { ROOMS } from "@/lib/rooms";
 import { DT_RE, fmtDT, newId } from "@/lib/time";
-import type { Block, Booking, BookingStatus, RateRule, RoomEdits, RoomSetting, SiteSettings } from "@/lib/types";
+import type { Block, Booking, BookingStatus, RateRule, RoomEdits, RoomSetting } from "@/lib/types";
 import { deletePhoto, isAllowedPhoto, isUploaded, savePhoto, sniff } from "@/lib/storage";
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
@@ -28,7 +28,10 @@ const num = (v: unknown, min: number, max: number) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
 };
 // Prices and availability are shown on the public site too, so refresh everything.
-const refresh = () => revalidatePath("/", "layout");
+const refresh = () => {
+  updateTag("public");
+  revalidatePath("/", "layout");
+};
 
 function conflictText(roomId: string, c: Conflict) {
   const who = c.kind === "booking" ? `booked by ${c.label}` : `locked (${c.label})`;
@@ -94,7 +97,8 @@ export async function saveBooking(input: BookingInput): Promise<Result> {
       roomId: r.roomId,
       amount: r.amount == null || !Number.isFinite(Number(r.amount)) ? null : num(r.amount, 0, 10_000_000),
     }));
-  if (rooms.length === 0) return { ok: false, error: "Choose at least one room." };
+  // A daytime enquiry arrives with no room. The owner picks one when confirming.
+  if (rooms.length === 0 && input.status === "confirmed") return { ok: false, error: "Choose a room to confirm this booking." };
 
   const existing = input.id ? await db.get<Booking>("bookings", input.id) : null;
   if (input.id && !existing) return { ok: false, error: "This booking no longer exists." };
@@ -207,15 +211,6 @@ export async function saveRoom(roomId: string, patch: { baseRate?: number | null
   }
   if (typeof patch.active === "boolean") next.active = patch.active;
   await db.put("rooms", roomId, next);
-  refresh();
-  return { ok: true };
-}
-
-export async function saveDayUsePercent(percent: number): Promise<Result> {
-  await requireAdmin();
-  const n = Math.round(Number(percent));
-  if (!Number.isFinite(n) || n < 10 || n > 100) return { ok: false, error: "Enter a percentage from 10 to 100." };
-  await db.put<SiteSettings>("settings", "site", { id: "site", dayUsePercent: n });
   refresh();
   return { ok: true };
 }

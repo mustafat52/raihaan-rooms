@@ -1,21 +1,15 @@
 import type { Room } from "@/lib/rooms";
+import Photo from "./Photo";
 
 // A room "door plate": an arch with the room number in brass, or the room's cover photo inside the same arch.
-export default function Cover({ room, className = "", priority = false }: { room: Room; className?: string; priority?: boolean }) {
+export default function Cover({ room, className = "", priority = false, sizes = "(min-width: 768px) 33vw, 70vw" }: { room: Room; className?: string; priority?: boolean; sizes?: string }) {
   const img = room.images[0];
   const long = room.id.length > 4;
   return (
     <div className={`arch relative isolate overflow-hidden bg-ink [container-type:inline-size] ${className}`}>
       {img ? (
         <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={img}
-            alt={`${room.name}, ${room.typeLabel}`}
-            loading={priority ? "eager" : "lazy"}
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
+          <Photo src={img} alt={`${room.name}, ${room.typeLabel}`} sizes={sizes} priority={priority} className="object-cover" />
           <div className="arch pointer-events-none absolute inset-[7px] border border-brass/70" aria-hidden />
         </>
       ) : (

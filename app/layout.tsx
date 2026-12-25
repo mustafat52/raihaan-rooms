@@ -7,6 +7,7 @@ import { BookingProvider } from "@/lib/booking-context";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import RequestBar from "@/components/RequestBar";
+import BudgetFab from "@/components/BudgetFab";
 import SiteChrome from "@/components/SiteChrome";
 
 export const metadata: Metadata = {
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <BookingProvider>
-          <SiteChrome header={<SiteHeader />} footer={<SiteFooter />} bar={<RequestBar />}>
+          <SiteChrome header={<SiteHeader />} footer={<SiteFooter />} bar={<><RequestBar /><BudgetFab /></>}>
             {children}
           </SiteChrome>
         </BookingProvider>

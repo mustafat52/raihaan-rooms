@@ -1,3 +1,4 @@
+import Photo from "@/components/Photo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageIntro from "@/components/PageIntro";
@@ -16,12 +17,9 @@ export default function AboutPage() {
       <PageIntro title="A little more than a room." />
 
       <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 md:grid-cols-[minmax(0,1fr)_1.1fr]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/hero.jpg"
-          alt="Domes and minarets in Begampura, Surat"
-          className="arch aspect-[4/5] w-full max-w-md object-cover object-[70%_center]"
-        />
+        <div className="arch relative aspect-[4/5] w-full max-w-md overflow-hidden">
+          <Photo src="/hero.jpg" alt="Domes and minarets in Begampura, Surat" sizes="(min-width: 768px) 800px, 100vw" className="object-cover object-[70%_center]" />
+        </div>
         <div className="space-y-5 self-center text-lg leading-relaxed text-slate">
           <p className="font-display text-3xl leading-snug text-ink">
             We believe where you stay shapes how you experience a place.

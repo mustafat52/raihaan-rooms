@@ -2,14 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Check } from "lucide-react";
+import { ROOMS as ALL_ROOMS } from "@/lib/rooms";
 import { getPublicData } from "@/lib/public-data";
 import Cover from "@/components/Cover";
 import RoomPanel from "@/components/RoomPanel";
-import FreeGaps from "@/components/FreeGaps";
 import PriceCalendar from "@/components/PriceCalendar";
 import RoomGallery from "@/components/RoomGallery";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+
+// Built ahead of time and refreshed every minute, so a room page opens straight from the cache.
+export async function generateStaticParams() {
+  return ALL_ROOMS.map((r) => ({ id: r.id }));
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -19,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function RoomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { rooms: ROOMS, rules, busy, dayPct } = await getPublicData();
+  const { rooms: ROOMS, rules, busy } = await getPublicData();
   const room = ROOMS.find((r) => r.id === id);
   if (!room) notFound();
 
@@ -62,11 +67,10 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
 
         {/* On a phone the availability check comes straight after the photos, before the long details. */}
         <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <RoomPanel room={room} rules={rules} busy={busy} dayPct={dayPct} />
+          <RoomPanel room={room} rules={rules} busy={busy} />
         </div>
 
         <div className="min-w-0 lg:col-start-1 lg:row-start-2 lg:mt-12">
-          <div className="mb-10 empty:hidden"><FreeGaps room={room} rules={rules} busy={busy} dayPct={dayPct} /></div>
           <PriceCalendar room={room} rules={rules} busy={busy} />
 
           <h2 className="mt-12 text-3xl">At a glance</h2>

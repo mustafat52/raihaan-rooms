@@ -7,11 +7,11 @@ import { PageTitle } from "@/components/admin/Bits";
 export const metadata: Metadata = { title: "Prices" };
 
 export default async function RatesPage() {
-  const { rooms, rules, dayPct } = await loadAll();
+  const { rooms, rules } = await loadAll();
   return (
     <div className="mx-auto max-w-3xl">
       <PageTitle title="Prices" />
-      <RatesManager rooms={rooms} rules={rules} today={todayIST()} dayPct={dayPct} />
+      <RatesManager rooms={rooms} rules={rules} today={todayIST()} />
     </div>
   );
 }

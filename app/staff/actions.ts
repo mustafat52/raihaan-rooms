@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   createStaffSession,
@@ -25,6 +25,7 @@ const MAX_GUESTS = 20;
 const MAX_PHOTOS = 3;
 const MAX_BYTES = 4 * 1024 * 1024;
 const refresh = () => {
+  updateTag("public");
   revalidatePath("/staff", "layout");
   revalidatePath("/admin", "layout");
 };

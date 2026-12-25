@@ -1,3 +1,4 @@
+import Photo from "@/components/Photo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ExternalLink, MessageCircle } from "lucide-react";
@@ -48,8 +49,9 @@ export default function NearbyPage() {
             </div>
           </div>
           <div className="px-7 pb-0 md:p-0 md:pr-12 md:pt-10">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/hero.jpg" alt="Mazaar e Saifee and the masjid courtyard" className="arch aspect-[4/3] w-full object-cover object-[75%_center] md:aspect-[4/5]" />
+            <div className="arch relative aspect-[4/3] w-full overflow-hidden md:aspect-[4/5]">
+              <Photo src="/hero.jpg" alt="Mazaar e Saifee and the masjid courtyard" sizes="(min-width: 768px) 800px, 100vw" className="object-cover object-[75%_center]" />
+            </div>
           </div>
         </section>
       </div>

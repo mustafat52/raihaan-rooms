@@ -1,67 +1,90 @@
 "use client";
 
 import Link from "next/link";
-import { BedDouble, Check, CookingPot, Plus, Snowflake, Tv, Users } from "lucide-react";
+import { BedDouble, Camera, Check, CookingPot, Plus, Snowflake, Tv, Users } from "lucide-react";
 import type { Room } from "@/lib/rooms";
 import type { PriceSummary } from "@/lib/public-pricing";
 import { useBooking } from "@/lib/booking-context";
 import Cover from "./Cover";
+import Photo from "./Photo";
 import PriceTag from "./PriceTag";
 
-// One line of the room register: door plate, name and facts, rate, and the add button.
-export default function RoomCard({ room, summary, taken }: { room: Room; summary: PriceSummary; taken: boolean }) {
+const SIZES = "(min-width: 1024px) 560px, (min-width: 768px) 700px, 100vw";
+
+// A room as a photograph first: the arch-topped frame, a second photo on hover, then the facts, rate and add button.
+export default function RoomCard({ room, summary, taken, priority = false }: { room: Room; summary: PriceSummary; taken: boolean; priority?: boolean }) {
   const { selected, toggleRoom } = useBooking();
   const on = selected.includes(room.id);
+  const [first, second] = room.images;
 
   return (
-    <article className={`grid grid-cols-[5.5rem_1fr] items-center gap-x-5 gap-y-4 py-6 md:grid-cols-[6.5rem_1fr_auto_11rem] md:gap-x-8 ${on ? "bg-amber-soft/60 md:-mx-4 md:px-4" : ""} ${taken ? "opacity-70" : ""}`}>
-      <Link href={`/rooms/${room.id}`} aria-label={`View ${room.name}`} className="row-span-1 block">
-        <Cover room={room} className={`aspect-[4/5] w-full ${taken ? "grayscale" : ""}`} />
+    <article className="group flex flex-col">
+      <Link
+        href={`/rooms/${room.id}`}
+        aria-label={`View ${room.name}`}
+        className="relative block aspect-[4/3] overflow-hidden rounded-3xl bg-ink md:aspect-[4/5] md:rounded-b-3xl md:rounded-t-[999px]"
+      >
+        {first ? (
+          <>
+            <Photo src={first} alt="" sizes={SIZES} priority={priority} className={`object-cover object-[50%_72%] transition-transform duration-700 group-hover:scale-105 ${taken ? "grayscale" : ""}`} />
+            {second && (
+              <span className="absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-100 max-md:hidden">
+                <Photo src={second} alt="" sizes={SIZES} className={`object-cover object-[50%_72%] ${taken ? "grayscale" : ""}`} />
+              </span>
+            )}
+          </>
+        ) : (
+          <Cover room={room} className="absolute inset-0 h-full w-full" />
+        )}
+        <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-deep/55 via-transparent to-transparent" aria-hidden />
+        {room.images.length > 1 && (
+          <span className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-deep/70 px-3 py-1.5 text-xs text-white backdrop-blur md:bottom-5 md:left-1/2 md:-translate-x-1/2">
+            <Camera size={14} aria-hidden /> {room.images.length} photos
+          </span>
+        )}
+        {on && (
+          <span className="absolute right-3 top-3 grid size-9 place-items-center rounded-full bg-palm text-white shadow md:right-[18%] md:top-[14%]" aria-label="In your request">
+            <Check size={18} aria-hidden />
+          </span>
+        )}
+        {taken && (
+          <span className="absolute inset-x-0 top-4 mx-auto w-fit rounded-full bg-paper px-4 py-1.5 text-sm font-medium text-ink md:top-[22%]">Booked for your dates</span>
+        )}
       </Link>
 
-      <div className="min-w-0">
+      <div className="mt-5 flex flex-1 flex-col">
         <p className="text-sm text-gold">{room.typeLabel}</p>
-        <h3 className="text-2xl md:text-3xl">
+        <h3 className="text-3xl leading-tight">
           <Link href={`/rooms/${room.id}`} className="underline-offset-4 hover:underline">
             {room.name}
           </Link>
         </h3>
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate">
-          <li className="flex items-center gap-1.5"><Users size={14} aria-hidden /> {room.sleeps}</li>
+        <ul className="mb-5 mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate">
+          <li className="flex items-center gap-1.5"><Users size={14} aria-hidden /> Sleeps {room.sleeps}</li>
           <li className="flex items-center gap-1.5"><BedDouble size={14} aria-hidden /> {room.beds}</li>
           {room.ac && <li className="flex items-center gap-1.5"><Snowflake size={14} aria-hidden /> AC</li>}
           {room.kitchen && <li className="flex items-center gap-1.5"><CookingPot size={14} aria-hidden /> Kitchen</li>}
           {room.tv && <li className="flex items-center gap-1.5"><Tv size={14} aria-hidden /> TV</li>}
         </ul>
-      </div>
 
-      <div className="col-span-2 flex items-center justify-between gap-3 md:contents">
-        <div className="md:text-right">
+        <div className="mt-auto flex items-end justify-between gap-3 border-t border-line pt-4">
           <PriceTag summary={summary} />
+          {taken ? (
+            <Link href={`/rooms/${room.id}`} className="flex min-h-11 items-center rounded-full border border-line px-5 text-sm font-medium text-slate hover:bg-sand">
+              See dates
+            </Link>
+          ) : (
+            <button
+              onClick={() => toggleRoom(room.id)}
+              aria-pressed={on}
+              className={`flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-all active:scale-95 ${
+                on ? "bg-palm text-white" : "bg-ink text-white hover:bg-navy-2"
+              }`}
+            >
+              {on ? <><Check size={16} aria-hidden /> Added</> : <><Plus size={16} aria-hidden /> Add</>}
+            </button>
+          )}
         </div>
-        {taken ? (
-          <p className="flex min-h-11 min-w-36 items-center justify-center rounded-full border border-line px-4 text-center text-sm text-slate">
-            Booked for these dates
-          </p>
-        ) : (
-          <button
-            onClick={() => toggleRoom(room.id)}
-            aria-pressed={on}
-            className={`flex min-h-11 min-w-36 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-colors ${
-              on ? "bg-palm text-white" : "bg-ink text-white hover:bg-navy-2"
-            }`}
-          >
-            {on ? (
-              <>
-                <Check size={16} aria-hidden /> In your request
-              </>
-            ) : (
-              <>
-                <Plus size={16} aria-hidden /> Add to request
-              </>
-            )}
-          </button>
-        )}
       </div>
     </article>
   );

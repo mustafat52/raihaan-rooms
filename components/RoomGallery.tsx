@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import Photo from "./Photo";
 
 /** Photos arrive in mixed shapes, so each one sits whole on a blurred copy of itself and nothing is cropped. */
 function Frame({ src, alt, eager = false }: { src: string; alt: string; eager?: boolean }) {
   return (
     <>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" aria-hidden loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-70 blur-2xl" />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} loading={eager ? "eager" : "lazy"} decoding="async" className="relative h-full w-full object-contain" />
+      <div className="absolute inset-0 scale-125 opacity-70 blur-2xl" aria-hidden>
+        <Photo src={src} alt="" sizes="64px" quality={40} className="object-cover" />
+      </div>
+      <Photo src={src} alt={alt} sizes="(min-width: 1024px) 640px, 100vw" priority={eager} className="object-contain" />
     </>
   );
 }
@@ -70,8 +71,9 @@ export default function RoomGallery({ images, name }: { images: string[]; name: 
               onClick={() => setI(k)}
               className={`h-16 w-20 shrink-0 overflow-hidden rounded-lg transition-opacity ${k === i ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "opacity-60 hover:opacity-100"}`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <span className="relative block h-full w-full">
+                <Photo src={src} alt="" sizes="96px" quality={50} className="object-cover" />
+              </span>
             </button>
           ))}
         </div>

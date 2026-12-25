@@ -1,4 +1,4 @@
-export type Collection = "bookings" | "blocks" | "rules" | "rooms" | "stays" | "settings";
+export type Collection = "bookings" | "blocks" | "rules" | "rooms" | "stays";
 
 export interface Store {
   list<T>(c: Collection): Promise<T[]>;

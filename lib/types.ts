@@ -87,10 +87,3 @@ export type RoomEdits = Partial<
 >;
 
 export type RoomSetting = { id: string; baseRate: number | null; active: boolean; edits?: RoomEdits };
-
-/** Owner-wide settings, stored as one document with id "site". */
-export interface SiteSettings {
-  id: "site";
-  /** Day use price as a percentage of that day's night price. */
-  dayUsePercent: number;
-}
