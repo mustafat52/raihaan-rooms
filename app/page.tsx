@@ -27,7 +27,7 @@ const STEPS = [
 
 export default async function Home() {
   const { rooms: ROOMS, rules } = await getPublicData();
-  const inset = ROOMS.find((r) => r.id === "303")?.images[0] ?? ROOMS[0]?.images[0];
+  const inset = "/hero-inset.jpg";
   const mosaic = ROOMS.filter((r) => r.images.length > 1).slice(0, 5).map((r) => ({ id: r.id, name: r.name, src: r.images[1] }));
   const featured = ["g2", "303", "501-b"].map((id) => ROOMS.find((r) => r.id === id)).filter((r): r is NonNullable<typeof r> => !!r);
 
@@ -61,7 +61,7 @@ export default async function Home() {
             {inset && (
               <div className="arch absolute -left-5 bottom-10 w-28 border-4 border-ink shadow-xl md:-left-12 md:w-40" aria-hidden>
                 <div className="relative aspect-[3/4] overflow-hidden arch">
-                  <Photo src={inset} alt="" sizes="160px" quality={60} className="object-cover" />
+                  <Photo src={inset} alt="" sizes="320px" quality={75} className="object-cover object-[48%_center]" />
                 </div>
               </div>
             )}
