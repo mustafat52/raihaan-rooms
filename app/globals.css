@@ -24,59 +24,158 @@
   --radius-xl: 0.625rem;
   --radius-2xl: 0.875rem;
   --radius-3xl: 1.125rem;
+  /* Warm navy-tinted depth, in three steps: cards, raised panels, bottom nav. */
+  --shadow-card:
+    0 1px 2px rgb(18 33 59 / 0.05), 0 6px 20px -8px rgb(18 33 59 / 0.14);
+  --shadow-raised:
+    0 2px 6px rgb(18 33 59 / 0.08), 0 18px 40px -14px rgb(11 22 40 / 0.32);
+  --shadow-nav:
+    0 -1px 0 rgb(18 33 59 / 0.05), 0 -10px 28px -12px rgb(18 33 59 / 0.22);
 }
 
-html {
-  scroll-behavior: smooth;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: clip;
+    /* Warm paper with a faint brass wash at the top and depth at the foot. */
+    background:
+      radial-gradient(120% 55% at 50% -12%, rgb(217 164 65 / 0.1), transparent 62%),
+      radial-gradient(90% 45% at 100% 108%, rgb(18 33 59 / 0.05), transparent 60%),
+      linear-gradient(180deg, #f6f3ec 0%, var(--color-paper) 34%, #efece3 100%);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-variant-numeric: lining-nums;
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.005em;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+
+  input[type="date"]:not(.min-h-0),
+  input[type="time"] {
+    min-height: 3rem;
+  }
+
+  /* In the base layer so a utility (e.g. focus-visible:outline-brass on navy)
+     can still override the colour where gold would be too dim. */
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgb(217 164 65 / 0.38);
+    color: var(--color-ink);
+  }
+
+  main:not(.flush) {
+    padding-bottom: 5rem;
+  }
 }
 
-body {
-  overflow-x: clip;
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
+@layer components {
+  /* App backdrop: the same paper depth as the body, for shell roots. */
+  .app-bg {
+    background:
+      radial-gradient(120% 55% at 50% -12%, rgb(217 164 65 / 0.1), transparent 62%),
+      radial-gradient(90% 45% at 100% 108%, rgb(18 33 59 / 0.05), transparent 60%),
+      linear-gradient(180deg, #f6f3ec 0%, var(--color-paper) 34%, #efece3 100%);
+  }
+
+  /* Rich navy panel: brass glow top-right, deep fall-off, hairline top light.
+     No box-shadow here, so shadow-card / shadow-raised utilities still apply. */
+  .navy-panel {
+    background:
+      radial-gradient(90% 120% at 100% -20%, rgb(217 164 65 / 0.22), transparent 55%),
+      radial-gradient(70% 90% at -10% 110%, rgb(63 94 67 / 0.18), transparent 60%),
+      linear-gradient(165deg, #22385f 0%, var(--color-navy-2) 38%, var(--color-ink) 72%, var(--color-deep) 100%);
+    color: #fff;
+  }
+
+  /* The mehrab arch: the one shape the whole site is built around. */
+  .arch {
+    border-radius: 999px 999px 0 0;
+  }
+  .arch-sm {
+    border-radius: 999px 999px 6px 6px;
+  }
+
+  /* Skeleton shimmer: a soft light sweep across warm sand. */
+  .shimmer {
+    background-image: linear-gradient(
+      100deg,
+      var(--color-sand) 38%,
+      #f7f3e8 50%,
+      var(--color-sand) 62%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.7s ease-in-out infinite;
+  }
+
+  /* Tactile press feedback for links and buttons that act like controls. */
+  .pressable {
+    transition:
+      transform 140ms ease,
+      background-color 140ms ease,
+      color 140ms ease,
+      box-shadow 180ms ease,
+      border-color 140ms ease;
+  }
+  .pressable:active {
+    transform: scale(0.98);
+  }
+
+  /* Gentle lift for tappable cards on devices that can hover. */
+  .hover-lift {
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease,
+      border-color 180ms ease;
+  }
+  @media (hover: hover) {
+    .hover-lift:hover {
+      transform: translateY(-2px);
+    }
+  }
 }
 
-h1,
-h2,
-h3,
-.font-display {
-  font-variant-numeric: lining-nums;
-  font-family: var(--font-display);
-  font-weight: 400;
-  letter-spacing: -0.005em;
-  line-height: 1.08;
-}
-
-input[type="date"]:not(.min-h-0),
-input[type="time"] {
-  min-height: 3rem;
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-gold);
-  outline-offset: 2px;
-}
-
-main:not(.flush) {
-  padding-bottom: 5rem;
+@keyframes shimmer {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -70% 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  * {
+  *,
+  *::before,
+  *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
-}
-
-/* The mehrab arch: the one shape the whole site is built around. */
-.arch {
-  border-radius: 999px 999px 0 0;
-}
-.arch-sm {
-  border-radius: 999px 999px 6px 6px;
+  .shimmer {
+    animation: none;
+  }
+  .pressable:active,
+  .hover-lift:hover {
+    transform: none;
+  }
 }

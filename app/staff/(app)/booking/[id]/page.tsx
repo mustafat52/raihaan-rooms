@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, MessageCircle, Phone } from "lucide-react";
 import { db } from "@/lib/db";
 import { getRooms } from "@/lib/data";
-import { emptyStay } from "@/lib/staff-data";
+import { emptyStay, staffCanSee } from "@/lib/staff-data";
 import { waLink } from "@/lib/admin-utils";
 import { fmtDT } from "@/lib/time";
 import type { Booking, Stay } from "@/lib/types";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function StaffBooking({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const booking = await db.get<Booking>("bookings", id);
-  if (!booking || booking.status !== "confirmed") notFound();
+  if (!booking || booking.status !== "confirmed" || !staffCanSee(booking)) notFound();
   const [stay, rooms] = await Promise.all([db.get<Stay>("stays", id), getRooms()]);
   const names = Object.fromEntries(rooms.map((r) => [r.id, r.name]));
   const tel = booking.phone.replace(/[^\d+]/g, "");

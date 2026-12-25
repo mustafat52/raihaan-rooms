@@ -1,7 +1,7 @@
 // Raihan Rooms admin service worker.
 // Pages are always fetched fresh (they hold private booking data and are never stored).
 // Only static files are cached. When offline, a simple "no connection" page is shown.
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = `admin-static-${VERSION}`;
 const OFFLINE = "/admin-offline.html";
 
@@ -27,18 +27,21 @@ self.addEventListener("fetch", (e) => {
   }
 
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/admin-icons/")) {
+    // Static files are fingerprinted, so serve the cached copy instantly and
+    // refresh it in the background. This is what makes repeat opens feel fast.
     e.respondWith(
-      caches.match(req).then(
-        (hit) =>
-          hit ||
-          fetch(req).then((res) => {
+      caches.match(req).then((hit) => {
+        const refresh = fetch(req)
+          .then((res) => {
             if (res.ok) {
               const copy = res.clone();
               caches.open(STATIC).then((c) => c.put(req, copy));
             }
             return res;
-          }),
-      ),
+          })
+          .catch(() => hit);
+        return hit || refresh;
+      }),
     );
   }
 });

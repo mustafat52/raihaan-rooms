@@ -87,3 +87,12 @@ export type RoomEdits = Partial<
 >;
 
 export type RoomSetting = { id: string; baseRate: number | null; active: boolean; edits?: RoomEdits };
+
+/** Housekeeping state for one room, set by staff. No record means "ready". */
+export type RoomStatus = {
+  id: string;
+  status: "ready" | "needs-cleaning";
+  /** Booking the room was last cleaned after, so a new departure re-flags it. */
+  cleanedAfterBookingId?: string;
+  updatedAt: string;
+};

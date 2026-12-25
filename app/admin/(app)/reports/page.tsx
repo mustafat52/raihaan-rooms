@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { getBookings, getRooms } from "@/lib/data";
 import { lastMonths, monthStats } from "@/lib/stats";
 import { fatemiSpan } from "@/lib/fatemi";
-import { monthDates, monthLabel, money, shiftMonth, todayIST } from "@/lib/time";
+import { datePart, fmtDate, isValidMonth, monthDates, monthLabel, money, shiftMonth, todayIST } from "@/lib/time";
+
+const fmtDateLabel = (dt: string) => fmtDate(datePart(dt), "day");
 import { Bar, PageTitle, Stat, StatStrip, card } from "@/components/admin/Bits";
 
 export const metadata: Metadata = { title: "Reports" };
@@ -12,7 +14,7 @@ export const metadata: Metadata = { title: "Reports" };
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const { m } = await searchParams;
   const thisMonth = todayIST().slice(0, 7);
-  const ym = /^\d{4}-\d{2}$/.test(m ?? "") ? m! : thisMonth;
+  const ym = m && isValidMonth(m) ? m : thisMonth;
   const [bookings, rooms] = await Promise.all([getBookings(), getRooms()]);
   const s = monthStats(ym, bookings, rooms);
   const hist = lastMonths(ym, 6, bookings, rooms);
@@ -23,7 +25,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageTitle title="Reports" />
+      <PageTitle title="Reports">
+        <a
+          href={`/admin/reports/export?m=${ym}`}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-white px-5 text-sm font-medium hover:bg-sand-2"
+        >
+          <Download size={16} aria-hidden /> Export CSV
+        </a>
+      </PageTitle>
       <div className="mb-5 flex items-center justify-between">
         <Link href={`/admin/reports?m=${shiftMonth(ym, -1)}`} aria-label="Previous month" className={nav}><ChevronLeft size={20} /></Link>
         <div className="text-center">
@@ -58,6 +67,35 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           </ol>
         )}
       </section>
+
+      {(() => {
+        const dues = bookings
+          .filter((b) => b.status === "confirmed" && datePart(b.end) >= todayIST())
+          .map((b) => ({ b, balance: Math.max(0, b.rooms.reduce((sum, r) => sum + (r.amount ?? 0), 0) - b.advance) }))
+          .filter((x) => x.balance > 0)
+          .sort((a, b2) => a.b.start.localeCompare(b2.b.start));
+        if (dues.length === 0) return null;
+        return (
+          <section className={`${card} mt-6`}>
+            <h2 className="text-3xl">Balance still to collect</h2>
+            <p className="mt-1 text-sm text-slate">
+              {money(dues.reduce((sum, x) => sum + x.balance, 0))} across {dues.length} upcoming{" "}
+              {dues.length === 1 ? "booking" : "bookings"}.
+            </p>
+            <ul className="mt-4 divide-y divide-line">
+              {dues.slice(0, 10).map(({ b, balance }) => (
+                <li key={b.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <Link href={`/admin/bookings/${b.id}`} className="font-medium underline-offset-2 hover:underline">
+                    {b.name}
+                  </Link>
+                  <span className="text-slate">{fmtDateLabel(b.start)}</span>
+                  <span className="font-medium">{money(balance)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })()}
 
       <section className={`${card} mt-6`}>
         <h2 className="text-3xl">Last 6 months</h2>

@@ -32,6 +32,17 @@ export default function CalendarView({
 
   const active = useMemo(() => rooms.filter((r) => r.active), [rooms]);
   const dates = useMemo(() => monthDates(ym), [ym]);
+  // Room/day status for the visible month, computed once per data change
+  // instead of rescanning every booking for every cell on each render.
+  const statusMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof dayStatus>>();
+    for (const r of rooms) {
+      for (const d of dates) map.set(`${r.id}|${d}`, dayStatus(r.id, d, bookings, blocks));
+    }
+    return map;
+  }, [rooms, bookings, blocks, dates]);
+  const statusOf = (roomId: string, date: string) =>
+    statusMap.get(`${roomId}|${date}`) ?? dayStatus(roomId, date, bookings, blocks);
   const lead = weekdayOf(dates[0]);
   const nameOf = (id: string) => rooms.find((r) => r.id === id)?.name ?? id;
 
@@ -40,7 +51,7 @@ export default function CalendarView({
       let busy = 0;
       let partial = 0;
       for (const r of active) {
-        const k = dayStatus(r.id, d, bookings, blocks).kind;
+        const k = statusOf(r.id, d).kind;
         if (k === "booked" || k === "blocked") busy++;
         else if (k === "partial") partial++;
       }
@@ -48,7 +59,7 @@ export default function CalendarView({
       const tone = full ? "bg-rust-soft" : busy > 0 ? "bg-amber-soft" : partial > 0 ? "bg-sand-2" : "bg-white";
       return { tone, label: busy > 0 ? `${busy}/${active.length}` : "" };
     }
-    const s = dayStatus(roomId, d, bookings, blocks);
+    const s = statusOf(roomId, d);
     if (s.kind === "booked") return { tone: "bg-rust-soft", label: s.booking.name.split(" ")[0] };
     if (s.kind === "blocked") return { tone: "bg-sand", label: "Locked" };
     if (s.kind === "partial") return { tone: "bg-amber-soft", label: "Part" };

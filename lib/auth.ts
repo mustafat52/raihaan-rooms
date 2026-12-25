@@ -68,13 +68,13 @@ async function clientKey() {
   return (h.get("x-forwarded-for") ?? "local").split(",")[0].trim();
 }
 
-export async function loginBlocked(): Promise<boolean> {
-  const f = fails.get(await clientKey());
+export async function loginBlocked(scope: "admin" | "staff" = "admin"): Promise<boolean> {
+  const f = fails.get(`${scope}:${await clientKey()}`);
   return Boolean(f && Date.now() - f.t < WINDOW && f.n >= 5);
 }
 
-export async function recordLogin(success: boolean) {
-  const k = await clientKey();
+export async function recordLogin(success: boolean, scope: "admin" | "staff" = "admin") {
+  const k = `${scope}:${await clientKey()}`;
   if (success) return void fails.delete(k);
   const f = fails.get(k);
   fails.set(k, f && Date.now() - f.t < WINDOW ? { n: f.n + 1, t: Date.now() } : { n: 1, t: Date.now() });

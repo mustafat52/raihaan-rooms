@@ -1,4 +1,5 @@
-import type { AdminRoom } from "./data";
+/** Minimal room shape the stats need (keeps this module dependency-light). */
+export type AdminRoom = { id: string; name: string; active: boolean };
 import type { Booking } from "./types";
 import { addDays, datePart, monthDates, shiftMonth } from "./time";
 import { stayNights } from "./pricing";
@@ -13,7 +14,8 @@ export function roomStats(bookings: Booking[], rooms: AdminRoom[], from: string,
     rooms.map((r) => [r.id, { roomId: r.id, name: r.name, nights: 0, revenue: 0, bookings: 0 }]),
   );
   for (const b of confirmed(bookings)) {
-    const nights = stayNights(b.start, b.end);
+    // A daytime visit (same date in and out) is not a booked night.
+    const nights = datePart(b.start) === datePart(b.end) ? [] : stayNights(b.start, b.end);
     const inside = nights.filter((d) => d >= from && d < to).length;
     const checkIn = datePart(b.start);
     for (const line of b.rooms) {
@@ -42,7 +44,7 @@ export function monthStats(ym: string, bookings: Booking[], rooms: AdminRoom[]) 
     revenue,
     nights,
     bookings: count,
-    occupancy: Math.round((nights / (active * dates.length)) * 100),
+    occupancy: Math.min(100, Math.round((nights / (active * dates.length)) * 100)),
     perRoom: per.sort((a, b) => b.nights - a.nights || b.revenue - a.revenue),
   };
 }

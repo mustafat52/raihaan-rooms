@@ -82,3 +82,20 @@ export const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 10);
 
 export const DT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** True only for a real calendar date (rejects 2026-02-31, 2026-13-01, ...). */
+export function isValidDate(iso: string): boolean {
+  if (!DATE_RE.test(iso)) return false;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+}
+
+/** True only for a real date with a real time (rejects 2026-02-31T25:99). */
+export function isValidDT(dt: string): boolean {
+  if (!DT_RE.test(dt)) return false;
+  const [date, time] = dt.split("T");
+  const [h, m] = time.split(":").map(Number);
+  return isValidDate(date) && h >= 0 && h <= 23 && m >= 0 && m <= 59;
+}
+
+export const isValidMonth = (ym: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(ym);

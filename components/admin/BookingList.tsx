@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { Check, MessageCircle, Pencil, Search, X } from "lucide-react";
+import { BedDouble, CalendarDays, Check, MessageCircle, Pencil, Search, X } from "lucide-react";
 import type { Booking } from "@/lib/types";
 import { setBookingStatus } from "@/app/admin/actions";
 import { datePart, diffDays, fmtDate, fmtTime, money, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
 import { bookingTotal, replyText, waLink } from "@/lib/admin-utils";
-import { StatusBadge, btnLight } from "./Bits";
+import { EmptyState, StatusBadge, btnLight } from "./Bits";
 
 export type FilterKey = "requests" | "upcoming" | "inhouse" | "past" | "cancelled" | "all";
 
@@ -90,7 +90,7 @@ export default function BookingList({
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search name, phone, room"
           aria-label="Search bookings"
-          className="w-full rounded-full border border-line bg-white py-3 pl-11 pr-4 text-base"
+          className="w-full rounded-full border border-line bg-white py-3 pl-11 pr-4 text-base shadow-card transition placeholder:text-slate focus:border-brass focus:outline-none focus:ring-4 focus:ring-brass/25"
         />
       </div>
 
@@ -101,17 +101,45 @@ export default function BookingList({
             role="tab"
             aria-selected={filter === f.key}
             onClick={() => setFilter(f.key)}
-            className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium ${
-              filter === f.key ? "bg-ink text-white" : "border border-line bg-white hover:bg-sand-2"
+            className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition active:scale-95 ${
+              filter === f.key
+                ? "border border-ink bg-gradient-to-b from-navy-2 to-ink text-white shadow-card"
+                : "border border-line bg-white shadow-card hover:-translate-y-px hover:bg-sand-2 active:translate-y-0"
             }`}
           >
-            {f.label} <span className={filter === f.key ? "text-white/70" : "text-slate"}>{counts[f.key]}</span>
+            {f.label}
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none ${
+                filter === f.key ? "bg-brass text-ink" : "bg-sand-2 text-slate"
+              }`}
+            >
+              {counts[f.key]}
+            </span>
           </button>
         ))}
       </div>
 
       {list.length === 0 ? (
-        <p className="rounded-3xl border border-dashed border-line p-8 text-center text-slate">Nothing here.</p>
+        <EmptyState
+          title={q ? "No matches" : filter === "requests" ? "No new requests" : "Nothing here yet"}
+          text={
+            q
+              ? `No bookings match "${q}".`
+              : filter === "requests"
+                ? "Website requests will appear here."
+                : "Bookings in this view will appear here."
+          }
+        >
+          {q && (
+            <button
+              type="button"
+              onClick={() => setQ("")}
+              className="inline-flex min-h-11 items-center rounded-full border border-line bg-white px-5 text-sm font-medium shadow-card transition hover:-translate-y-px hover:bg-sand-2 active:translate-y-0 active:scale-[0.97]"
+            >
+              Clear search
+            </button>
+          )}
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {list.map((b) => {
@@ -119,26 +147,55 @@ export default function BookingList({
             const nights = Math.max(1, diffDays(datePart(b.start), datePart(b.end)));
             const total = bookingTotal(b);
             return (
-              <li key={b.id} className="rounded-3xl border border-line bg-white p-4">
+              <li
+                key={b.id}
+                className="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-b from-white to-[#fdfbf7] p-4 pl-5 shadow-card transition hover:-translate-y-0.5 hover:shadow-raised"
+              >
+                <span
+                  className={`absolute inset-y-0 left-0 w-1.5 ${
+                    b.status === "pending" ? "bg-brass" : b.status === "confirmed" ? "bg-palm" : "bg-line"
+                  }`}
+                  aria-hidden
+                />
                 <Link href={`/admin/bookings/${b.id}`} className="block">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="text-lg font-medium">{b.name}</p>
+                    <p className="text-lg font-semibold tracking-tight">{b.name}</p>
                     <StatusBadge status={b.status} />
                   </div>
-                  <p className="text-sm text-slate">{names.length ? names.join(", ") : "Room to be allotted"}</p>
-                  <p className="mt-2 text-sm">
-                    {fmtDate(datePart(b.start), "day")}, {fmtTime(timePart(b.start))} → {fmtDate(datePart(b.end), "day")},{" "}
-                    {fmtTime(timePart(b.end))}
-                    <span className="text-slate"> · {nights} night{nights === 1 ? "" : "s"}</span>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate">
+                    <BedDouble size={15} className="shrink-0 text-gold" aria-hidden />
+                    <span className="truncate">{names.length ? names.join(", ") : "Room to be allotted"}</span>
                   </p>
-                  <p className="text-xs text-gold">
+                  <p className="mt-2.5 flex items-center gap-1.5 text-sm">
+                    <CalendarDays size={15} className="shrink-0 text-slate" aria-hidden />
+                    <span>
+                      {fmtDate(datePart(b.start), "day")}, {fmtTime(timePart(b.start))} → {fmtDate(datePart(b.end), "day")},{" "}
+                      {fmtTime(timePart(b.end))}
+                      <span className="text-slate"> · {nights} night{nights === 1 ? "" : "s"}</span>
+                    </span>
+                  </p>
+                  <p className="pl-[1.375rem] text-xs text-gold">
                     {fatemiLabel(datePart(b.start))} → {fatemiLabel(datePart(b.end))}
                   </p>
-                  {total > 0 && (
+                  {total > 0 ? (
                     <p className="mt-1 text-sm text-slate">
                       {money(total)}
-                      {b.advance > 0 && ` · advance ${money(b.advance)} · balance ${money(Math.max(0, total - b.advance))}`}
+                      {b.advance > 0 && ` · advance ${money(b.advance)}`}
+                      {b.status === "confirmed" && total - b.advance > 0 && (
+                        <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-brass/50 bg-amber-soft px-2 py-0.5 text-xs font-semibold text-[#7a5a14]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-brass" aria-hidden />
+                          {money(total - b.advance)} due
+                        </span>
+                      )}
+                      {b.status === "confirmed" && total - b.advance <= 0 && (
+                        <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-palm/30 bg-palm-soft px-2 py-0.5 text-xs font-semibold text-palm">
+                          <span className="h-1.5 w-1.5 rounded-full bg-palm" aria-hidden />
+                          Paid
+                        </span>
+                      )}
                     </p>
+                  ) : (
+                    b.status !== "cancelled" && <p className="mt-1 text-sm text-rust">No price set yet</p>
                   )}
                 </Link>
                 <div className="mt-3 flex gap-2 [&>*]:flex-1 [&>*]:!px-2 sm:[&>*]:flex-none sm:[&>*]:!px-5">
@@ -147,28 +204,33 @@ export default function BookingList({
                       href={waLink(b.phone, replyText(b, names))}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`${btnLight} text-palm`}
+                      className={`${btnLight} text-palm shadow-card transition hover:-translate-y-px hover:shadow-raised active:translate-y-0 active:scale-[0.97]`}
                     >
                       <MessageCircle size={16} aria-hidden /> WhatsApp
                     </a>
                   )}
-                  {b.status === "pending" && (
-                    <button disabled={pending} onClick={() => act(b.id, "confirmed")} className={`${btnLight} !border-palm !bg-palm !text-white`}>
-                      <Check size={16} aria-hidden /> Confirm
-                    </button>
-                  )}
+                  {b.status === "pending" &&
+                    (b.rooms.length === 0 ? (
+                      <Link href={`/admin/bookings/${b.id}`} className={`${btnLight} !border-brass !bg-amber-soft !text-ink shadow-card transition hover:-translate-y-px hover:shadow-raised active:translate-y-0 active:scale-[0.97]`}>
+                        Allot a room
+                      </Link>
+                    ) : (
+                      <button disabled={pending} onClick={() => act(b.id, "confirmed")} className={`${btnLight} !border-palm bg-gradient-to-b from-[#4a6f50] to-palm !text-white shadow-card transition hover:-translate-y-px hover:shadow-raised active:translate-y-0 active:scale-[0.97]`}>
+                        <Check size={16} aria-hidden /> Confirm
+                      </button>
+                    ))}
                   {b.status !== "cancelled" && (
                     <button
                       disabled={pending}
                       onClick={() => {
                         if (confirm(`Cancel ${b.name}'s booking?`)) act(b.id, "cancelled");
                       }}
-                      className={btnLight}
+                      className={`${btnLight} shadow-card transition hover:-translate-y-px hover:shadow-raised active:translate-y-0 active:scale-[0.97]`}
                     >
                       <X size={16} aria-hidden /> Cancel
                     </button>
                   )}
-                  <Link href={`/admin/bookings/${b.id}`} className={btnLight}>
+                  <Link href={`/admin/bookings/${b.id}`} className={`${btnLight} shadow-card transition hover:-translate-y-px hover:shadow-raised active:translate-y-0 active:scale-[0.97]`}>
                     <Pencil size={16} aria-hidden /> Edit
                   </Link>
                 </div>

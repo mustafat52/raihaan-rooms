@@ -9,7 +9,7 @@ import { deleteBooking, saveBooking } from "@/app/admin/actions";
 import { findConflicts } from "@/lib/availability";
 import { quote } from "@/lib/pricing";
 import { ADMIN } from "@/lib/admin-config";
-import { datePart, fmtDT, joinDT, money, timePart } from "@/lib/time";
+import { addDays, datePart, fmtDT, joinDT, money, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
 import { replyText, waLink } from "@/lib/admin-utils";
 import { btnDark, btnLight, field } from "./Bits";
@@ -50,7 +50,7 @@ export default function BookingEditor({
   const [city, setCity] = useState(booking?.city ?? "");
   const [inDate, setInDate] = useState(booking ? datePart(booking.start) : prefill?.date ?? today);
   const [inTime, setInTime] = useState(booking ? timePart(booking.start) : ADMIN.checkInTime);
-  const [outDate, setOutDate] = useState(booking ? datePart(booking.end) : "");
+  const [outDate, setOutDate] = useState(booking ? datePart(booking.end) : addDays(prefill?.date ?? today, 1));
   const [outTime, setOutTime] = useState(booking ? timePart(booking.end) : ADMIN.checkOutTime);
   const [adults, setAdults] = useState(booking?.adults ?? 1);
   const [children, setChildren] = useState(booking?.children ?? 0);
@@ -187,7 +187,11 @@ export default function BookingEditor({
         <div className="grid grid-cols-[minmax(0,1fr)_8.25rem] gap-3">
           <div>
             <label className={lbl} htmlFor="d-in">Check-in</label>
-            <input id="d-in" type="date" className={field} value={inDate} onChange={(e) => setInDate(e.target.value)} required />
+            <input id="d-in" type="date" className={field} value={inDate} required
+              onChange={(e) => {
+                setInDate(e.target.value);
+                if (e.target.value && (!outDate || outDate <= e.target.value)) setOutDate(addDays(e.target.value, 1));
+              }} />
             {inDate && <p className="mt-1 text-xs text-gold">{fatemiLabel(inDate)}</p>}
           </div>
           <div>
@@ -230,7 +234,7 @@ export default function BookingEditor({
             return (
               <li key={r.id} className={`rounded-2xl border p-3 ${on ? "border-ink" : "border-line"} ${taken && !on ? "bg-sand-2/60" : ""}`}>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3">
-                  <input type="checkbox" className="h-5 w-5 accent-[#1f2733]" checked={on} onChange={() => toggle(r.id)} />
+                  <input type="checkbox" className="h-5 w-5 accent-[#1f2733]" checked={on} disabled={taken && !on && status === "confirmed"} onChange={() => toggle(r.id)} />
                   <span className="flex-1">
                     <span className="block font-medium">
                       {r.name} {!r.active && <span className="text-xs text-slate">(switched off)</span>}
@@ -291,8 +295,14 @@ export default function BookingEditor({
         <h2 className="text-2xl">Payment</h2>
         <div className="flex items-baseline justify-between">
           <span className="text-slate">Total</span>
-          <span className="font-display text-3xl">{money(total)}</span>
+          <span className="font-display text-3xl">{picked.length === 0 ? "—" : total > 0 ? money(total) : "Not priced"}</span>
         </div>
+        {picked.length > 0 && total === 0 && (
+          <p className="text-sm text-rust">No price is set for the chosen room(s) yet. Type an amount above, or set prices on the Prices page.</p>
+        )}
+        {total > 0 && advance > total && (
+          <p role="alert" className="text-sm text-rust">Advance is more than the total — check the amounts before saving.</p>
+        )}
         <div>
           <label className={lbl} htmlFor="p-adv">Advance received ₹</label>
           <input id="p-adv" type="number" min={0} inputMode="numeric" className={field} value={advance} onChange={(e) => setAdvance(Number(e.target.value))} />
@@ -326,11 +336,17 @@ export default function BookingEditor({
       )}
 
       <div className="fixed inset-x-0 bottom-[4.5rem] z-20 border-t border-line bg-paper/95 p-3 backdrop-blur md:bottom-0 md:left-60">
-        <div className="mx-auto flex max-w-3xl gap-3">
+        <div className="mx-auto flex max-w-3xl items-center gap-3">
           <button type="button" onClick={() => router.back()} className={btnLight}>
             Back
           </button>
-          <button type="submit" disabled={saving || (picked.length === 0 && status === "confirmed")} className={`${btnDark} flex-1`}>
+          {picked.length > 0 && (
+            <p className="hidden text-sm text-slate sm:block">
+              {picked.length} room{picked.length === 1 ? "" : "s"} · {total > 0 ? money(total) : "not priced"}
+              {total > 0 && advance > 0 && ` · ${money(Math.max(0, total - advance))} due`}
+            </p>
+          )}
+          <button type="submit" disabled={saving || (picked.length === 0 && status === "confirmed") || (total > 0 && advance > total)} className={`${btnDark} flex-1`}>
             {saving ? "Saving..." : status === "confirmed" ? "Save and lock rooms" : "Save"}
           </button>
         </div>

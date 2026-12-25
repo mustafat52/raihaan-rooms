@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { getRooms, getRules } from "@/lib/data";
 import { quote } from "@/lib/pricing";
 import { ADMIN } from "@/lib/admin-config";
-import { DATE_RE, newId, todayIST } from "@/lib/time";
+import { addDays, diffDays, isValidDate, newId, todayIST } from "@/lib/time";
 import type { Booking } from "@/lib/types";
 
 // The booking form on the public site posts here, so each WhatsApp request also lands in the
@@ -17,6 +17,9 @@ export async function POST(req: Request) {
   const recent = (hits.get(ip) ?? []).filter((t) => Date.now() - t < 3_600_000);
   if (recent.length >= 10) return NextResponse.json({ ok: false, error: "Too many requests." }, { status: 429 });
   hits.set(ip, [...recent, Date.now()]);
+  if (hits.size > 5000) {
+    for (const [k, v] of hits) if (!v.some((t) => Date.now() - t < 3_600_000)) hits.delete(k);
+  }
 
   let body: Record<string, unknown>;
   try {
@@ -31,17 +34,28 @@ export async function POST(req: Request) {
   const checkOut = clean(body.checkOut, 10);
   const roomIds = Array.isArray(body.roomIds) ? [...new Set(body.roomIds.map(String))] : [];
   const all = await getRooms();
-  const rooms = roomIds.filter((id) => all.some((r) => r.id === id)).slice(0, 12);
+  const rooms = roomIds.filter((id) => all.some((r) => r.id === id && r.active)).slice(0, 12);
 
-  if (name.length < 2 || phone.replace(/\D/g, "").length < 10) {
+  const phoneDigits = phone.replace(/\D/g, "").length;
+  if (name.length < 2 || phoneDigits < 10 || phoneDigits > 15) {
     return NextResponse.json({ ok: false, error: "Name and phone are needed." }, { status: 400 });
+  }
+  const its = clean(body.its, 12).replace(/\s/g, "");
+  if (its && !/^\d{8}$/.test(its)) {
+    return NextResponse.json({ ok: false, error: "Check the ITS number." }, { status: 400 });
   }
   const arrival = clean(body.arrival, 5);
   const departure = clean(body.departure, 5);
   const timeOk = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
   // Daytime only: a few hours on one date, no room chosen. The owner allots a room.
   const daytime = body.daytime === true;
-  if (!DATE_RE.test(checkIn) || !DATE_RE.test(checkOut) || checkIn < todayIST()) {
+  if (
+    !isValidDate(checkIn) ||
+    !isValidDate(checkOut) ||
+    checkIn < todayIST() ||
+    checkIn > addDays(todayIST(), 365) ||
+    diffDays(checkIn, checkOut) > 60
+  ) {
     return NextResponse.json({ ok: false, error: "Check the dates." }, { status: 400 });
   }
   if (daytime) {
@@ -68,7 +82,7 @@ export async function POST(req: Request) {
     source: "website",
     name,
     phone,
-    its: clean(body.its, 12),
+    its,
     city: clean(body.city, 60),
     // Priced from the owner's price list, so the amounts are ready when the owner opens the request.
     rooms: daytime

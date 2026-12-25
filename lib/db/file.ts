@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { Collection, Store } from "./types";
+import type { Collection, Store, Where } from "./types";
 
 // Local development store: one JSON file. It is NOT kept between deployments on Vercel,
 // so production must use Supabase (see lib/db/index.ts).
@@ -33,8 +33,19 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 
 export function fileStore(): Store {
   return {
-    async list<T>(c: Collection) {
-      return Object.values((await read())[c] ?? {}) as T[];
+    async list<T>(c: Collection, where?: Where[]) {
+      const rows = Object.values((await read())[c] ?? {}) as Record<string, unknown>[];
+      if (!where?.length) return rows as T[];
+      return rows.filter((r) =>
+        where.every((w) => {
+          const v = String(r[w.field] ?? "");
+          if (w.gte !== undefined && v < w.gte) return false;
+          if (w.lte !== undefined && v > w.lte) return false;
+          if (w.eq !== undefined && v !== w.eq) return false;
+          if (w.in !== undefined && !w.in.includes(v)) return false;
+          return true;
+        }),
+      ) as T[];
     },
     async get<T>(c: Collection, id: string) {
       return (((await read())[c] ?? {})[id] as T | undefined) ?? null;

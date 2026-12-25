@@ -1,5 +1,5 @@
 import { unstable_cache } from "next/cache";
-import { getBlocks, getBookings, getRooms, getRules } from "./data";
+import { getBlocksEndingFrom, getBookingsEndingFrom, getRooms, getRules } from "./data";
 import type { Room } from "./rooms";
 import type { RateRule } from "./types";
 import { datePart, todayIST } from "./time";
@@ -8,8 +8,13 @@ import { datePart, todayIST } from "./time";
 export type Busy = { roomId: string; start: string; end: string };
 
 async function loadPublicData(): Promise<{ rooms: Room[]; rules: RateRule[]; busy: Busy[] }> {
-  const [rooms, rules, bookings, blocks] = await Promise.all([getRooms(), getRules(), getBookings(), getBlocks()]);
   const today = todayIST();
+  const [rooms, rules, bookings, blocks] = await Promise.all([
+    getRooms(),
+    getRules(),
+    getBookingsEndingFrom(today),
+    getBlocksEndingFrom(today),
+  ]);
   const busy: Busy[] = [];
   for (const b of bookings) {
     if (b.status !== "confirmed" || datePart(b.end) < today) continue;

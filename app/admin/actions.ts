@@ -12,11 +12,13 @@ import {
   recordLogin,
   requireAdmin,
 } from "@/lib/auth";
-import { getBlocks, getBookings } from "@/lib/data";
+import { getBlocksEndingFrom, getBookingsEndingFrom } from "@/lib/data";
 import { findConflicts, type Conflict } from "@/lib/availability";
 import { ROOMS } from "@/lib/rooms";
-import { DT_RE, fmtDT, newId } from "@/lib/time";
-import type { Block, Booking, BookingStatus, RateRule, RoomEdits, RoomSetting } from "@/lib/types";
+import { datePart, diffDays, fmtDT, isValidDate, isValidDT, newId } from "@/lib/time";
+import { withSerial } from "@/lib/serial";
+import { deleteIdPhoto } from "@/lib/id-storage";
+import type { Block, Booking, BookingStatus, RateRule, RoomEdits, RoomSetting, Stay } from "@/lib/types";
 import { deletePhoto, isAllowedPhoto, isUploaded, savePhoto, sniff } from "@/lib/storage";
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
@@ -27,10 +29,12 @@ const num = (v: unknown, min: number, max: number) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
 };
-// Prices and availability are shown on the public site too, so refresh everything.
+// Prices and availability are shown on the public site too, so refresh it as
+// well as both apps. Narrower than revalidating the whole site layout.
 const refresh = () => {
   updateTag("public");
-  revalidatePath("/", "layout");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/staff", "layout");
 };
 
 function conflictText(roomId: string, c: Conflict) {
@@ -44,12 +48,12 @@ export async function login(_prev: { error?: string } | undefined, form: FormDat
   if (!passwordConfigured()) {
     return { error: "The admin password is not set on the server yet. Add ADMIN_PASSWORD in the hosting settings." };
   }
-  if (await loginBlocked()) return { error: "Too many wrong tries. Please wait 15 minutes and try again." };
+  if (await loginBlocked("admin")) return { error: "Too many wrong tries. Please wait 15 minutes and try again." };
   if (!passwordOk(String(form.get("password") ?? ""))) {
-    await recordLogin(false);
+    await recordLogin(false, "admin");
     return { error: "That password is not right." };
   }
-  await recordLogin(true);
+  await recordLogin(true, "admin");
   try {
     await createSession();
   } catch (e) {
@@ -82,13 +86,28 @@ export type BookingInput = {
 };
 
 export async function saveBooking(input: BookingInput): Promise<Result> {
+  // One booking save at a time, so two confirms cannot both slip past the
+  // clash check before either is stored.
+  return withSerial("bookings", () => saveBookingInner(input));
+}
+
+async function saveBookingInner(input: BookingInput): Promise<Result> {
   await requireAdmin();
 
   const name = text(input.name, 80);
   if (name.length < 2) return { ok: false, error: "Enter the guest's name." };
   if (!["pending", "confirmed", "cancelled"].includes(input.status)) return { ok: false, error: "Choose a status." };
-  if (!DT_RE.test(input.start) || !DT_RE.test(input.end)) return { ok: false, error: "Choose check-in and check-out dates and times." };
+  if (!isValidDT(input.start) || !isValidDT(input.end)) return { ok: false, error: "Choose real check-in and check-out dates and times." };
   if (input.end <= input.start) return { ok: false, error: "Check-out must be after check-in." };
+  if (diffDays(datePart(input.start), datePart(input.end)) > 180) {
+    return { ok: false, error: "That stay is longer than 180 nights. Split it into two bookings." };
+  }
+  const phoneDigits = text(input.phone, 25).replace(/\D/g, "");
+  if (phoneDigits && (phoneDigits.length < 10 || phoneDigits.length > 15)) {
+    return { ok: false, error: "Check the WhatsApp number — it should have 10 to 15 digits." };
+  }
+  const its = text(input.its, 12).replace(/\s/g, "");
+  if (its && !/^\d{8}$/.test(its)) return { ok: false, error: "An ITS number has 8 digits, or leave it empty." };
 
   const seen = new Set<string>();
   const rooms = input.rooms
@@ -104,11 +123,20 @@ export async function saveBooking(input: BookingInput): Promise<Result> {
   if (input.id && !existing) return { ok: false, error: "This booking no longer exists." };
 
   if (input.status === "confirmed") {
-    const [bookings, blocks] = await Promise.all([getBookings(), getBlocks()]);
+    const [bookings, blocks] = await Promise.all([
+      getBookingsEndingFrom(datePart(input.start)),
+      getBlocksEndingFrom(datePart(input.start)),
+    ]);
     for (const r of rooms) {
       const hit = findConflicts(r.roomId, { start: input.start, end: input.end }, bookings, blocks, existing?.id)[0];
       if (hit) return { ok: false, error: conflictText(r.roomId, hit) };
     }
+  }
+
+  const total = rooms.reduce((sum, r) => sum + (r.amount ?? 0), 0);
+  const advance = num(input.advance, 0, 10_000_000);
+  if (total > 0 && advance > total) {
+    return { ok: false, error: "The advance is more than the booking total. Check the amounts." };
   }
 
   const now = new Date().toISOString();
@@ -118,14 +146,14 @@ export async function saveBooking(input: BookingInput): Promise<Result> {
     source: existing?.source ?? "manual",
     name,
     phone: text(input.phone, 25),
-    its: text(input.its, 12),
+    its,
     city: text(input.city, 60),
     rooms,
     start: input.start,
     end: input.end,
     adults: num(input.adults, 1, 50),
     children: num(input.children, 0, 50),
-    advance: num(input.advance, 0, 10_000_000),
+    advance,
     notes: text(input.notes, 600),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
@@ -136,11 +164,22 @@ export async function saveBooking(input: BookingInput): Promise<Result> {
 }
 
 export async function setBookingStatus(id: string, status: BookingStatus): Promise<Result> {
+  return withSerial("bookings", () => setBookingStatusInner(id, status));
+}
+
+async function setBookingStatusInner(id: string, status: BookingStatus): Promise<Result> {
   await requireAdmin();
+  if (!["pending", "confirmed", "cancelled"].includes(status)) return { ok: false, error: "Choose a status." };
   const b = await db.get<Booking>("bookings", id);
   if (!b) return { ok: false, error: "This booking no longer exists." };
+  if (status === "confirmed" && b.rooms.length === 0) {
+    return { ok: false, error: "Allot a room first, then confirm. Open the booking to pick one." };
+  }
   if (status === "confirmed") {
-    const [bookings, blocks] = await Promise.all([getBookings(), getBlocks()]);
+    const [bookings, blocks] = await Promise.all([
+      getBookingsEndingFrom(datePart(b.start)),
+      getBlocksEndingFrom(datePart(b.start)),
+    ]);
     for (const r of b.rooms) {
       const hit = findConflicts(r.roomId, b, bookings, blocks, b.id)[0];
       if (hit) return { ok: false, error: conflictText(r.roomId, hit) };
@@ -153,6 +192,13 @@ export async function setBookingStatus(id: string, status: BookingStatus): Promi
 
 export async function deleteBooking(id: string): Promise<Result> {
   await requireAdmin();
+  // Remove the staff record and its private ID photos too, so deleting a
+  // booking does not leave guest ID images behind forever.
+  const stay = await db.get<Stay>("stays", id);
+  for (const g of stay?.guests ?? []) {
+    for (const k of g.idPhotos) await deleteIdPhoto(k);
+  }
+  if (stay) await db.del("stays", id);
   await db.del("bookings", id);
   refresh();
   return { ok: true };
@@ -161,13 +207,17 @@ export async function deleteBooking(id: string): Promise<Result> {
 // ---------- locks ----------
 
 export async function saveBlock(input: { roomIds: string[]; start: string; end: string; reason: string }): Promise<Result> {
+  return withSerial("bookings", () => saveBlockInner(input));
+}
+
+async function saveBlockInner(input: { roomIds: string[]; start: string; end: string; reason: string }): Promise<Result> {
   await requireAdmin();
   const roomIds = [...new Set(input.roomIds)].filter((id) => ROOMS.some((r) => r.id === id));
   if (roomIds.length === 0) return { ok: false, error: "Choose at least one room to lock." };
-  if (!DT_RE.test(input.start) || !DT_RE.test(input.end)) return { ok: false, error: "Choose the dates and times to lock." };
+  if (!isValidDT(input.start) || !isValidDT(input.end)) return { ok: false, error: "Choose real dates and times to lock." };
   if (input.end <= input.start) return { ok: false, error: "The end must be after the start." };
 
-  const bookings = await getBookings();
+  const bookings = await getBookingsEndingFrom(datePart(input.start));
   for (const id of roomIds) {
     const hit = findConflicts(id, input, bookings, [])[0];
     if (hit) return { ok: false, error: `${conflictText(id, hit)} Cancel or move that booking first.` };
@@ -329,8 +379,11 @@ export async function saveRule(input: RuleInput): Promise<Result> {
   if (!name) return { ok: false, error: "Give this price a name, for example Weekend." };
   if (!["weekday", "dates", "hijri"].includes(input.kind)) return { ok: false, error: "Choose when it applies." };
   if (input.kind === "weekday" && input.weekdays.length === 0) return { ok: false, error: "Choose at least one day of the week." };
-  if (input.kind === "dates" && (!input.from || !input.to || input.to < input.from)) {
-    return { ok: false, error: "Choose a first and last date." };
+  if (input.kind === "dates" && (!isValidDate(input.from) || !isValidDate(input.to) || input.to < input.from)) {
+    return { ok: false, error: "Choose a real first and last date." };
+  }
+  if (input.kind === "weekday" && input.weekdays.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+    return { ok: false, error: "Choose days of the week." };
   }
   const value = Number(input.value);
   if (!Number.isFinite(value)) return { ok: false, error: "Enter the price or the percentage." };

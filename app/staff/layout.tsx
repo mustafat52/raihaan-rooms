@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import RegisterSW from "@/components/admin/RegisterSW";
 
 export const metadata: Metadata = {
   title: { default: "Raihan Staff", template: "%s | Raihan Staff" },
@@ -12,5 +13,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#12213b", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function StaffRootLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <>
+      {children}
+      <RegisterSW src="/staff-sw.js" scope="/staff" />
+    </>
+  );
 }
