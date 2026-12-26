@@ -2,8 +2,8 @@ export const SITE = {
   name: "Raihan Rooms",
   city: "Surat",
   // WhatsApp number that receives booking requests, country code first, digits only.
-  whatsapp: "919550253852",
-  phoneDisplay: "+91 95502 53852",
+  whatsapp: "919016623452",
+  phoneDisplay: "+91 90166 23452",
   email: "raihanrooms@gmail.com",
   addressLines: [
     "Near Syedi Sadiq ali Sahab A.Q Mazaar,",
