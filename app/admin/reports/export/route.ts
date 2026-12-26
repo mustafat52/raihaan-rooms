@@ -1,5 +1,6 @@
 import { isAdmin } from "@/lib/auth";
-import { getBookings, getRooms } from "@/lib/data";
+import { getBookings, getPayments, getRooms } from "@/lib/data";
+import { paymentSummary } from "@/lib/payments";
 import { datePart, isValidMonth, todayIST } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export async function GET(req: Request) {
   const m = new URL(req.url).searchParams.get("m") ?? "";
   const ym = isValidMonth(m) ? m : todayIST().slice(0, 7);
 
-  const [bookings, rooms] = await Promise.all([getBookings(), getRooms()]);
+  const [bookings, rooms, payments] = await Promise.all([getBookings(), getRooms(), getPayments()]);
   const nameOf = (id: string) => rooms.find((r) => r.id === id)?.name ?? id;
   const rows = bookings
     .filter((b) => datePart(b.start).startsWith(ym))
@@ -20,17 +21,17 @@ export async function GET(req: Request) {
 
   const header = [
     "Guest", "Phone", "ITS", "City", "Status", "Rooms", "Check-in", "Check-out",
-    "Adults", "Children", "Total (INR)", "Advance (INR)", "Balance (INR)", "Notes",
+    "Adults", "Children", "Room total (INR)", "Received (INR)", "Balance (INR)", "Payment status", "Notes",
   ];
   const lines = [header.map(cell).join(",")];
   for (const b of rows) {
-    const total = b.rooms.reduce((s, r) => s + (r.amount ?? 0), 0);
+    const summary = paymentSummary(b, payments);
     lines.push(
       [
         b.name, b.phone, b.its, b.city, b.status,
         b.rooms.map((r) => nameOf(r.roomId)).join("; "),
         b.start.replace("T", " "), b.end.replace("T", " "),
-        b.adults, b.children, total, b.advance, Math.max(0, total - b.advance), b.notes,
+        b.adults, b.children, summary.total ?? "", summary.received, summary.balance ?? "", summary.status, b.notes,
       ]
         .map(cell)
         .join(","),

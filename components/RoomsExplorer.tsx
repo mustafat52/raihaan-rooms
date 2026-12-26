@@ -33,15 +33,15 @@ export default function RoomsExplorer({ rooms, rules, busy }: { rooms: Room[]; r
         <AvailabilityBar />
       </div>
       <div className="-mx-5 overflow-x-auto px-5">
-        <div role="tablist" aria-label="Room type" className="flex w-max gap-1 border-b border-line">
+        <div role="tablist" aria-label="Room type" className="flex w-max gap-2">
           {CATEGORIES.map((c) => (
             <button
               key={c}
               role="tab"
               aria-selected={cat === c}
               onClick={() => setCat(c)}
-              className={`-mb-px min-h-12 border-b-2 px-4 text-[15px] font-medium transition-colors ${
-                cat === c ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
+              className={`pressable min-h-12 rounded-full px-5 text-[15px] font-medium transition-colors ${
+                cat === c ? "bg-ink text-white shadow-card" : "border border-line bg-white/80 text-slate hover:border-gold/50 hover:text-ink"
               }`}
             >
               {c === "Apartment" ? "Apartments" : c}
@@ -54,7 +54,7 @@ export default function RoomsExplorer({ rooms, rules, busy }: { rooms: Room[]; r
           ? `${free} of ${rows.length} room${rows.length === 1 ? "" : "s"} free from ${fmtDate(b.checkIn, "day")} to ${fmtDate(b.checkOut, "day")}`
           : `${rows.length} room${rows.length === 1 ? "" : "s"}. Choose your dates above to see which are free.`}
       </p>
-      <div className="mt-8 grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map(({ room, summary, taken }, i) => (
           <RoomCard key={room.id} room={room} summary={summary} taken={taken} priority={i < 3} />
         ))}

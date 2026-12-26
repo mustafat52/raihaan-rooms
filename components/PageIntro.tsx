@@ -1,14 +1,18 @@
 export default function PageIntro({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="relative overflow-hidden border-b border-line">
-      <div className="mx-auto max-w-6xl px-5 pb-12 pt-12 md:pb-16 md:pt-20">
-        <h1 className="max-w-3xl text-5xl md:text-7xl">{title}</h1>
-        {children && <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate">{children}</p>}
+    <div className="navy-panel relative overflow-hidden">
+      <div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-brass/20 blur-3xl" aria-hidden />
+      <div className="relative mx-auto max-w-7xl px-5 pb-16 pt-14 md:px-8 md:pb-24 md:pt-24">
+        <p className="flex items-center gap-3 text-brass">
+          <span className="gold-rule w-12" aria-hidden />
+          <span className="eyebrow">Raihan Rooms · Begampura</span>
+        </p>
+        <h1 className="mt-6 max-w-4xl text-6xl leading-[0.98] md:text-8xl">{title}</h1>
+        {children && <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/78">{children}</p>}
       </div>
-      {/* Three nested arches, echoing the doorway motif. */}
-      <div className="pointer-events-none absolute -bottom-px right-6 hidden items-end gap-3 md:flex lg:right-[max(1.5rem,calc((100vw-72rem)/2+1.25rem))]" aria-hidden>
+      <div className="pointer-events-none absolute -bottom-px right-6 hidden items-end gap-3 opacity-80 md:flex lg:right-[max(2rem,calc((100vw-80rem)/2+2rem))]" aria-hidden>
         {[7, 10, 7].map((h, i) => (
-          <div key={i} className="arch border border-b-0 border-brass/60" style={{ width: `${h * 0.55}rem`, height: `${h}rem` }} />
+          <div key={i} className="arch border border-b-0 border-brass/50" style={{ width: `${h * 0.55}rem`, height: `${h}rem` }} />
         ))}
       </div>
     </div>

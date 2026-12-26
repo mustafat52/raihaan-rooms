@@ -16,8 +16,8 @@ export default function AboutPage() {
     <main>
       <PageIntro title="A little more than a room." />
 
-      <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 md:grid-cols-[minmax(0,1fr)_1.1fr]">
-        <div className="arch relative aspect-[4/5] w-full max-w-md overflow-hidden">
+      <div className="mx-auto grid max-w-7xl gap-12 px-5 py-16 md:px-8 md:grid-cols-[minmax(0,1fr)_1.1fr]">
+        <div className="arch relative aspect-[4/5] w-full max-w-md overflow-hidden shadow-raised ring-1 ring-brass/40">
           <Photo src="/hero.jpg" alt="Domes and minarets in Begampura, Surat" sizes="(min-width: 768px) 800px, 100vw" className="object-cover object-[70%_center]" />
         </div>
         <div className="space-y-5 self-center text-lg leading-relaxed text-slate">
@@ -32,8 +32,8 @@ export default function AboutPage() {
         </div>
       </div>
 
-      <section className="bg-ink text-white">
-        <ul className="mx-auto grid max-w-6xl gap-10 px-5 py-16 md:grid-cols-3">
+      <section className="navy-panel text-white">
+        <ul className="mx-auto grid max-w-7xl gap-10 px-5 py-16 md:px-8 md:grid-cols-3">
           {VALUES.map((v) => (
             <li key={v.title}>
               <h2 className="text-3xl text-brass">{v.title}</h2>
@@ -43,9 +43,9 @@ export default function AboutPage() {
         </ul>
       </section>
 
-      <div className="mx-auto max-w-6xl px-5 pt-16 text-center">
+      <div className="mx-auto max-w-7xl px-5 pt-16 text-center">
         <h2 className="text-4xl">Ready when you are</h2>
-        <Link href="/rooms" className="mt-6 inline-flex min-h-12 items-center rounded-full bg-ink px-8 font-semibold text-white hover:bg-navy-2">
+        <Link href="/rooms" className="pressable mt-6 inline-flex min-h-14 items-center rounded-full bg-ink px-9 font-semibold text-white shadow-raised hover:bg-navy-2">
           Browse rooms
         </Link>
       </div>

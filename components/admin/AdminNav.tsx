@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ChartColumn, ClipboardList, DoorOpen, IndianRupee, Sun } from "lucide-react";
+import { CalendarDays, ChartColumn, ClipboardList, DoorOpen, IndianRupee, ReceiptText, Sun, Wallet } from "lucide-react";
 
 const TABS = [
   { href: "/admin", label: "Today", icon: Sun, exact: true },
@@ -10,6 +10,8 @@ const TABS = [
   { href: "/admin/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/admin/rooms", label: "Rooms", icon: DoorOpen },
   { href: "/admin/rates", label: "Prices", icon: IndianRupee },
+  { href: "/admin/payments", label: "Payments", icon: Wallet },
+  { href: "/admin/expenses", label: "Expenses", icon: ReceiptText },
   { href: "/admin/reports", label: "Reports", icon: ChartColumn },
 ];
 
@@ -60,7 +62,7 @@ export default function AdminNav({ variant }: { variant: "side" | "bottom" }) {
   return (
     <nav
       aria-label="Admin"
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line/60 bg-white/90 shadow-nav backdrop-blur-xl pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t border-line/60 bg-white/90 shadow-nav backdrop-blur-xl pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {TABS.map((t) => {
         const on = active(t);
@@ -69,7 +71,7 @@ export default function AdminNav({ variant }: { variant: "side" | "bottom" }) {
             key={t.href}
             href={t.href}
             aria-current={on ? "page" : undefined}
-            className={`flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 pb-1.5 pt-2 text-[11px] transition-colors duration-150 active:bg-amber-soft/50 ${
+            className={`flex min-h-16 min-w-[4.6rem] flex-1 flex-col items-center justify-center gap-1 px-0.5 pb-1.5 pt-2 text-[11px] transition-colors duration-150 active:bg-amber-soft/50 ${
               on ? "font-semibold text-ink" : "font-medium text-slate"
             }`}
           >

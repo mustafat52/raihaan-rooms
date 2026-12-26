@@ -1,4 +1,4 @@
-export type Collection = "bookings" | "blocks" | "rules" | "rooms" | "stays" | "roomStatus";
+export type Collection = "bookings" | "blocks" | "rules" | "rooms" | "stays" | "roomStatus" | "payments" | "expenses";
 
 /**
  * A simple filter on a field inside the stored JSON document, so list pages

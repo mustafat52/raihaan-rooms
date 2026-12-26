@@ -5,11 +5,11 @@ import { fatemiLabel } from "@/lib/fatemi";
 import type { BookingStatus } from "@/lib/types";
 
 export const field =
-  "w-full rounded-xl border border-line bg-white px-3.5 py-3 text-base shadow-[inset_0_1px_3px_rgb(18_33_59/0.05)] transition-[border-color,box-shadow] duration-150 placeholder:text-slate/55 hover:border-gold/50 focus:border-gold focus:outline-none focus:ring-4 focus:ring-brass/20 disabled:bg-sand-2 disabled:text-slate";
+  "w-full rounded-2xl border border-line bg-white/95 px-4 py-3.5 text-base shadow-[inset_0_1px_3px_rgb(10_23_41/0.05)] transition-[border-color,box-shadow] duration-150 placeholder:text-slate/55 hover:border-gold/50 focus:border-gold focus:outline-none focus:ring-4 focus:ring-brass/20 disabled:bg-sand-2 disabled:text-slate";
 export const card =
-  "rounded-3xl border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-5 shadow-card";
+  "rounded-[1.75rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-5 shadow-card md:p-6";
 export const btnDark =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-ink bg-gradient-to-b from-white/[0.14] via-white/[0.04] to-transparent px-6 font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_8px_20px_-8px_rgb(11_22_40/0.55)] ring-1 ring-inset ring-white/10 transition duration-150 hover:bg-navy-2 hover:shadow-raised active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100";
+  "inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-ink bg-gradient-to-b from-white/[0.16] via-white/[0.04] to-transparent px-6 font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_8px_20px_-8px_rgb(11_22_40/0.55)] ring-1 ring-inset ring-white/10 transition duration-150 hover:bg-navy-2 hover:shadow-raised active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100";
 export const btnLight =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-white px-5 text-sm font-semibold text-ink shadow-card transition duration-150 hover:border-gold/45 hover:bg-sand-2/70 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100";
 
@@ -39,11 +39,11 @@ export function PageTitle({ title, children }: { title: string; children?: React
   return (
     <div className="mb-7 flex items-end justify-between gap-3">
       <div className="min-w-0">
-        <span
-          className="mb-3 block h-[3px] w-11 rounded-full bg-gradient-to-r from-brass to-gold"
-          aria-hidden
-        />
-        <h1 className="text-4xl text-ink md:text-5xl">{title}</h1>
+        <span className="mb-3 flex items-center gap-3" aria-hidden>
+          <span className="gold-rule w-11" />
+          <span className="eyebrow text-gold">Raihan Rooms</span>
+        </span>
+        <h1 className="text-5xl text-ink md:text-6xl">{title}</h1>
       </div>
       {children && <div className="flex shrink-0 items-center gap-3 pb-0.5">{children}</div>}
     </div>
@@ -157,7 +157,7 @@ export function EmptyState({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-3xl border border-dashed border-gold/40 bg-gradient-to-b from-amber-soft/45 via-white/70 to-white/40 px-6 py-10 text-center shadow-card">
+    <div className="rounded-[2rem] border border-dashed border-gold/45 bg-gradient-to-b from-amber-soft/45 via-white/75 to-white/40 px-6 py-12 text-center shadow-card">
       <div className="navy-panel arch mx-auto grid h-16 w-12 place-items-center shadow-raised ring-1 ring-inset ring-brass/30">
         <ArchMark className="mt-2 h-9 w-7 text-brass" />
       </div>

@@ -21,8 +21,8 @@ export default function NearbyPage() {
         {count} places within a 5-minute walk, measured on foot from our front door. The nearest is 48 metres away.
       </PageIntro>
 
-      <div className="mx-auto max-w-6xl px-5 pt-12">
-        <section className="grid items-center gap-8 overflow-hidden rounded-3xl bg-ink text-white md:grid-cols-[minmax(0,1fr)_0.8fr]">
+      <div className="mx-auto max-w-7xl px-5 pt-12 md:px-8">
+        <section className="navy-panel grid items-center gap-8 overflow-hidden rounded-[2.5rem] text-white shadow-raised md:grid-cols-[minmax(0,1fr)_0.8fr]">
           <div className="p-7 md:p-12">
             <h2 className="text-4xl md:text-5xl">Mazaar e Saifee</h2>
             <p className="mt-4 max-w-md leading-relaxed text-white/80">
@@ -56,7 +56,7 @@ export default function NearbyPage() {
         </section>
       </div>
 
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-14 px-5 py-14 md:grid-cols-[1.6fr_1fr] md:gap-20">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-14 px-5 py-14 md:px-8 md:grid-cols-[1.6fr_1fr] md:gap-20">
         <NearbyExplorer />
 
         <aside className="space-y-8 self-start md:sticky md:top-24">
@@ -73,7 +73,7 @@ export default function NearbyPage() {
               </ul>
             </div>
           )}
-          <div className="rounded-3xl border border-line bg-white p-6">
+          <div className="rounded-[2rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-6 shadow-card">
             <h2 className="text-2xl">Our address</h2>
             <address className="mt-3 text-sm not-italic leading-relaxed text-slate">
               {SITE.addressLines.map((l) => (

@@ -5,8 +5,8 @@ import AdminNav from "./AdminNav";
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="app-bg min-h-svh md:pl-64">
-      <aside className="navy-panel fixed inset-y-0 left-0 hidden w-64 flex-col overflow-hidden border-r border-brass/20 p-5 shadow-raised md:flex">
+    <div className="app-bg min-h-svh md:pl-72">
+      <aside className="navy-panel fixed inset-y-0 left-0 hidden w-72 flex-col overflow-hidden border-r border-brass/20 p-5 shadow-raised md:flex">
         {/* Faint arch outlines drifting off the edge, echoing the mark. */}
         <span
           className="arch pointer-events-none absolute -right-20 top-28 h-72 w-48 border border-brass/10"
@@ -59,7 +59,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </form>
       </header>
 
-      <main className="flush mx-auto max-w-5xl px-4 pb-32 pt-6 md:px-8 md:pb-14 md:pt-10">{children}</main>
+      <main className="flush mx-auto max-w-6xl px-4 pb-32 pt-6 md:px-8 md:pb-14 md:pt-10">{children}</main>
 
       <AdminNav variant="bottom" />
     </div>

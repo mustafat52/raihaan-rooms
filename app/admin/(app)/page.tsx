@@ -16,11 +16,12 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { getBlocksEndingFrom, getBookings, getBookingsEndingFrom, getRoomStatuses, getRooms } from "@/lib/data";
+import { getBlocksEndingFrom, getBookings, getBookingsEndingFrom, getPayments, getRoomStatuses, getRooms } from "@/lib/data";
 import { dayStatus } from "@/lib/availability";
 import { fatemiLabel, festivalOn } from "@/lib/fatemi";
 import { addDays, datePart, fmtDate, money, nowIST } from "@/lib/time";
 import { monthStats, roomStats } from "@/lib/stats";
+import { paymentSummary, receivedFor } from "@/lib/payments";
 import { Bar, EmptyState, Stat, StatStrip, card } from "@/components/admin/Bits";
 import BookingRow from "@/components/admin/BookingRow";
 import InstallCard from "@/components/admin/InstallCard";
@@ -89,12 +90,13 @@ export default async function TodayPage() {
   const today = now.date;
   // Dashboard only needs recent + upcoming bookings (90 days for top rooms,
   // plus every still-pending request), not the whole history.
-  const [rooms, recent, pending, blocks, roomStatuses] = await Promise.all([
+  const [rooms, recent, pending, blocks, roomStatuses, payments] = await Promise.all([
     getRooms(),
     getBookingsEndingFrom(addDays(today, -90)),
     getBookings([{ field: "status", eq: "pending" }]),
     getBlocksEndingFrom(today),
     getRoomStatuses(),
+    getPayments(),
   ]);
   const bookings = [...new Map([...recent, ...pending].map((b) => [b.id, b])).values()];
   const nameOf = (id: string) => rooms.find((r) => r.id === id)?.name ?? id;
@@ -117,7 +119,7 @@ export default async function TodayPage() {
 
   const dues = confirmed
     .filter((b) => datePart(b.end) >= today)
-    .map((b) => ({ b, balance: Math.max(0, b.rooms.reduce((sum, r) => sum + (r.amount ?? 0), 0) - b.advance) }))
+    .map((b) => ({ b, balance: paymentSummary(b, payments).balance ?? 0 }))
     .filter((x) => x.balance > 0)
     .sort((a, b2) => a.b.start.localeCompare(b2.b.start));
   const duesTotal = dues.reduce((sum, x) => sum + x.balance, 0);
@@ -328,7 +330,7 @@ export default async function TodayPage() {
           <SectionHead title="Needs your reply" count={requests.length} />
           <div className="space-y-2.5">
             {requests.slice(0, 5).map((b) => (
-              <BookingRow key={b.id} booking={b} roomNames={names(b)} reply />
+              <BookingRow key={b.id} booking={b} roomNames={names(b)} reply received={receivedFor(b, payments)} />
             ))}
           </div>
           {requests.length > 5 && (
@@ -348,7 +350,7 @@ export default async function TodayPage() {
                 <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-palm">
                   <LogIn size={13} aria-hidden /> Arriving
                 </p>
-                <BookingRow booking={b} roomNames={names(b)} reply />
+                <BookingRow booking={b} roomNames={names(b)} reply received={receivedFor(b, payments)} />
               </div>
             ))}
             {leaving.map((b) => (

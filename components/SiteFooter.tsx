@@ -6,12 +6,12 @@ import ArchMark from "./ArchMark";
 export default function SiteFooter() {
   const map = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(SITE.addressLines.join(" "))}`;
   return (
-    <footer className="bg-deep text-white">
-      <div className="mx-auto max-w-6xl px-5 pb-8 pt-16">
+    <footer className="relative overflow-hidden bg-deep text-white"><div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-brass/15 blur-3xl" aria-hidden />
+      <div className="relative mx-auto max-w-7xl px-5 pb-10 pt-20 md:px-8">
         <div className="grid gap-12 md:grid-cols-[1.4fr_1fr_1fr]">
           <div>
-            <ArchMark className="h-12 w-9 text-brass" />
-            <p className="mt-5 text-sm text-white/60">Call or WhatsApp</p>
+            <span className="arch grid h-16 w-12 place-items-center bg-white/[0.06] ring-1 ring-inset ring-brass/40"><ArchMark className="mt-1.5 h-10 w-7 text-brass" /></span><p className="mt-6 font-display text-4xl">Raihan Rooms</p><p className="eyebrow mt-2 text-brass">Begampura · Surat</p>
+            <p className="mt-8 text-sm text-white/60">Call or WhatsApp</p>
             <a href={`tel:+${SITE.whatsapp}`} className="font-display text-4xl leading-tight hover:text-brass md:text-5xl">
               {SITE.phoneDisplay}
             </a>
@@ -20,7 +20,7 @@ export default function SiteFooter() {
                 href={`https://wa.me/${SITE.whatsapp}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brass px-5 text-sm font-semibold text-ink hover:bg-white"
+                className="pressable inline-flex min-h-12 items-center gap-2 rounded-full bg-gradient-to-b from-[#e3b45e] to-brass px-6 text-sm font-semibold text-deep hover:brightness-110"
               >
                 <MessageCircle size={16} aria-hidden /> WhatsApp us
               </a>
@@ -28,7 +28,7 @@ export default function SiteFooter() {
                 href={map}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/30 px-5 text-sm font-medium hover:bg-white/10"
+                className="pressable inline-flex min-h-12 items-center gap-2 rounded-full border border-white/30 px-6 text-sm font-medium hover:bg-white/10"
               >
                 <MapPin size={16} aria-hidden /> Directions
               </a>
@@ -36,7 +36,7 @@ export default function SiteFooter() {
           </div>
 
           <div>
-            <p className="mb-3 text-sm text-white/55">Pages</p>
+            <p className="eyebrow mb-4 text-brass/90">Pages</p>
             <ul className="space-y-2.5">
               <li><Link href="/rooms" className="hover:text-brass">Rooms</Link></li>
               <li><Link href="/nearby" className="hover:text-brass">Nearby</Link></li>
@@ -47,7 +47,7 @@ export default function SiteFooter() {
           </div>
 
           <div>
-            <p className="mb-3 text-sm text-white/55">Address</p>
+            <p className="eyebrow mb-4 text-brass/90">Address</p>
             <address className="text-sm not-italic leading-relaxed text-white/80">
               {SITE.addressLines.map((l) => (
                 <span key={l} className="block">{l}</span>

@@ -4,12 +4,14 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { MessageCircle, Trash2 } from "lucide-react";
 import type { AdminRoom } from "@/lib/data";
-import type { Block, Booking, BookingStatus, RateRule } from "@/lib/types";
+import type { Block, Booking, BookingStatus, Payment, RateRule } from "@/lib/types";
 import { deleteBooking, saveBooking } from "@/app/admin/actions";
 import { findConflicts } from "@/lib/availability";
 import { quote } from "@/lib/pricing";
 import { ADMIN } from "@/lib/admin-config";
-import { addDays, datePart, fmtDT, joinDT, money, timePart } from "@/lib/time";
+import { addDays, datePart, fmtDT, fmtTime, joinDT, money, timePart } from "@/lib/time";
+import { receivedFor } from "@/lib/payments";
+import Link from "next/link";
 import { fatemiLabel } from "@/lib/fatemi";
 import { replyText, waLink } from "@/lib/admin-utils";
 import { btnDark, btnLight, field } from "./Bits";
@@ -28,6 +30,7 @@ export default function BookingEditor({
   blocks,
   rules,
   booking,
+  payments = [],
   prefill,
   today,
 }: {
@@ -36,6 +39,7 @@ export default function BookingEditor({
   blocks: Block[];
   rules: RateRule[];
   booking?: Booking;
+  payments?: Payment[];
   prefill?: Prefill;
   today: string;
 }) {
@@ -55,6 +59,8 @@ export default function BookingEditor({
   const [adults, setAdults] = useState(booking?.adults ?? 1);
   const [children, setChildren] = useState(booking?.children ?? 0);
   const [advance, setAdvance] = useState(booking?.advance ?? 0);
+  const hasPaymentEntries = payments.length > 0;
+  const received = booking ? receivedFor(booking, payments) : advance;
   const [notes, setNotes] = useState(booking?.notes ?? "");
   const [picked, setPicked] = useState<string[]>(booking?.rooms.map((r) => r.roomId) ?? (prefill?.roomId ? [prefill.roomId] : []));
   // Amounts the owner typed by hand. Everything else follows the price rules.
@@ -130,7 +136,7 @@ export default function BookingEditor({
   }
 
   const lbl = "mb-1.5 block text-sm font-medium";
-  const sec = "rounded-3xl border border-line bg-white p-5";
+  const sec = "rounded-[1.75rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-5 shadow-card md:p-6";
 
   return (
     <form onSubmit={submit} className="space-y-4 pb-28">
@@ -184,6 +190,7 @@ export default function BookingEditor({
 
       <section className={`${sec} space-y-4`}>
         <h2 className="text-2xl">Dates</h2>
+        <p className="-mt-2 text-sm text-slate">Standard check-in is 1:00 PM and checkout 11:00 AM, leaving 2 hours for housekeeping between guests.</p>
         <div className="grid grid-cols-[minmax(0,1fr)_8.25rem] gap-3">
           <div>
             <label className={lbl} htmlFor="d-in">Check-in</label>
@@ -245,14 +252,17 @@ export default function BookingEditor({
                   </span>
                   {validRange && (
                     <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${taken ? "bg-rust-soft text-rust" : "bg-palm-soft text-palm"}`}>
-                      {taken ? "Taken" : "Free"}
+                      {taken ? (i.conflict!.reason === "buffer" ? "Housekeeping" : "Taken") : "Free"}
                     </span>
                   )}
                 </label>
                 {taken && (
                   <p className="mt-1 pl-8 text-xs text-rust">
-                    {i.conflict!.kind === "booking" ? `Booked by ${i.conflict!.label}` : `Locked: ${i.conflict!.label}`}, {fmtDT(i.conflict!.start)} to{" "}
-                    {fmtDT(i.conflict!.end)}
+                    {i.conflict!.reason === "buffer"
+                      ? i.conflict!.earliestArrival
+                        ? `Needs 2 hours for housekeeping after checkout — earliest arrival ${fmtTime(timePart(i.conflict!.earliestArrival))}`
+                        : `Needs 2 hours for housekeeping before the next arrival — latest checkout ${fmtTime(timePart(i.conflict!.latestCheckout!))}`
+                      : `${i.conflict!.kind === "booking" ? `Booked by ${i.conflict!.label}` : `Locked: ${i.conflict!.label}`}, ${fmtDT(i.conflict!.start)} to ${fmtDT(i.conflict!.end)}`}
                   </p>
                 )}
                 {on && (
@@ -300,16 +310,26 @@ export default function BookingEditor({
         {picked.length > 0 && total === 0 && (
           <p className="text-sm text-rust">No price is set for the chosen room(s) yet. Type an amount above, or set prices on the Prices page.</p>
         )}
-        {total > 0 && advance > total && (
-          <p role="alert" className="text-sm text-rust">Advance is more than the total — check the amounts before saving.</p>
+        {total > 0 && received > total && (
+          <p role="alert" className="text-sm text-rust">Money received is more than the total — check the amounts before saving.</p>
         )}
-        <div>
-          <label className={lbl} htmlFor="p-adv">Advance received ₹</label>
-          <input id="p-adv" type="number" min={0} inputMode="numeric" className={field} value={advance} onChange={(e) => setAdvance(Number(e.target.value))} />
-        </div>
+        {hasPaymentEntries ? (
+          <div className="rounded-2xl bg-sand-2/70 px-4 py-3 text-sm">
+            <span className="font-medium">Received so far: {money(received)}.</span>{" "}
+            <span className="text-slate">Payment entries are managed in</span>{" "}
+            <Link href="/admin/payments" className="font-medium underline underline-offset-2">Payments</Link>
+            <span className="text-slate">, so this total cannot be edited here.</span>
+          </div>
+        ) : (
+          <div>
+            <label className={lbl} htmlFor="p-adv">Advance received ₹</label>
+            <input id="p-adv" type="number" min={0} inputMode="numeric" className={field} value={advance} onChange={(e) => setAdvance(Number(e.target.value))} />
+            <p className="mt-1 text-xs text-slate">Later payments can be recorded one by one in Payments.</p>
+          </div>
+        )}
         <div className="flex items-baseline justify-between">
           <span className="text-slate">Balance</span>
-          <span className="font-medium">{money(Math.max(0, total - advance))}</span>
+          <span className="font-medium">{money(Math.max(0, total - received))}</span>
         </div>
         <div>
           <label className={lbl} htmlFor="p-notes">Notes</label>
@@ -321,7 +341,7 @@ export default function BookingEditor({
         <div className="flex flex-wrap gap-2">
           {booking.phone && (
             <a
-              href={waLink(booking.phone, replyText(booking, picked.map((id) => rooms.find((r) => r.id === id)?.name ?? id)))}
+              href={waLink(booking.phone, replyText(booking, picked.map((id) => rooms.find((r) => r.id === id)?.name ?? id), received))}
               target="_blank"
               rel="noopener noreferrer"
               className={`${btnLight} text-palm`}
@@ -335,7 +355,7 @@ export default function BookingEditor({
         </div>
       )}
 
-      <div className="fixed inset-x-0 bottom-[4.5rem] z-20 border-t border-line bg-paper/95 p-3 backdrop-blur md:bottom-0 md:left-60">
+      <div className="fixed inset-x-0 bottom-[4.5rem] z-20 border-t border-line bg-paper/95 p-3 backdrop-blur md:bottom-0 md:left-72">
         <div className="mx-auto flex max-w-3xl items-center gap-3">
           <button type="button" onClick={() => router.back()} className={btnLight}>
             Back
@@ -343,10 +363,10 @@ export default function BookingEditor({
           {picked.length > 0 && (
             <p className="hidden text-sm text-slate sm:block">
               {picked.length} room{picked.length === 1 ? "" : "s"} · {total > 0 ? money(total) : "not priced"}
-              {total > 0 && advance > 0 && ` · ${money(Math.max(0, total - advance))} due`}
+              {total > 0 && advance > 0 && ` · ${money(Math.max(0, total - received))} due`}
             </p>
           )}
-          <button type="submit" disabled={saving || (picked.length === 0 && status === "confirmed") || (total > 0 && advance > total)} className={`${btnDark} flex-1`}>
+          <button type="submit" disabled={saving || (picked.length === 0 && status === "confirmed") || (total > 0 && received > total)} className={`${btnDark} flex-1`}>
             {saving ? "Saving..." : status === "confirmed" ? "Save and lock rooms" : "Save"}
           </button>
         </div>

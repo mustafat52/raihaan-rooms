@@ -34,7 +34,7 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
       return;
     }
     if (roomBusy(busy, room.id, b.checkIn, d)) {
-      setNote("This room is taken on some of those nights. Pick other dates.");
+      setNote("This room is not available on some of those nights, including housekeeping time between guests. Pick other dates.");
       b.setCheckIn(d);
       b.setCheckOut("");
       return;

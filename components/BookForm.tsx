@@ -16,7 +16,7 @@ import { buildMessage, whatsappUrl } from "@/lib/whatsapp";
 
 type Errors = Partial<Record<"name" | "phone" | "dates" | "rooms", string>>;
 
-const inputCls = "w-full rounded-xl border border-line bg-white px-4 py-3 text-base placeholder:text-slate/50";
+const inputCls = "w-full rounded-2xl border border-line bg-white/90 px-4 py-3.5 text-base shadow-[inset_0_1px_3px_rgb(10_23_41/0.05)] transition placeholder:text-slate/50 hover:border-gold/50 focus:border-gold focus:outline-none focus:ring-4 focus:ring-brass/20";
 
 export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[]; rules: RateRule[]; busy: Busy[] }) {
   const b = useBooking();
@@ -60,7 +60,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
     } else {
       if (!b.checkIn || !b.checkOut || nights < 1) next.dates = "Choose a check-in date and a later check-out date.";
       if (rooms.length === 0) next.rooms = "Choose at least one room.";
-      else if (rooms.some((r) => takenIds.has(r.id))) next.rooms = "A room you chose is booked for these dates. Remove it or change your dates.";
+      else if (rooms.some((r) => takenIds.has(r.id))) next.rooms = "A room you chose is not available for these dates and times, including the 2-hour housekeeping gap between guests. Remove it or change your dates/times.";
     }
     setErrors(next);
     if (Object.keys(next).length) return;
@@ -142,11 +142,11 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
   }
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-12 px-5 py-14 lg:grid-cols-[minmax(0,1fr)_1.15fr]">
-      <section aria-labelledby="rooms-h">
+    <div className="mx-auto grid max-w-7xl gap-12 px-5 py-14 md:px-8 lg:grid-cols-[minmax(0,1fr)_1.15fr]">
+      <section aria-labelledby="rooms-h" className="rounded-[2rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-5 shadow-card md:p-7">
         {daytime ? (
           <>
-            <h2 id="rooms-h" className="text-3xl">1. Daytime only</h2>
+            <h2 id="rooms-h" className="text-4xl">1. Daytime only</h2>
             <p className="mt-2 max-w-md text-slate">
               For a few hours in the day, with no overnight stay. You do not need to choose a room. Send your date and hours and we will allot a room and confirm with you on WhatsApp.
             </p>
@@ -154,7 +154,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
           </>
         ) : (
           <>
-        <h2 id="rooms-h" className="text-3xl">1. Choose your rooms</h2>
+        <h2 id="rooms-h" className="text-4xl">1. Choose your rooms</h2>
         <p className="mt-2 text-slate">Select one or several. Tap a name to see the room first.</p>
         <ul className="mt-5 divide-y divide-line border-y border-line">
           {ROOMS.map((r) => {
@@ -177,7 +177,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
                     {r.typeLabel}, sleeps {r.sleeps}
                   </span>
                   <span className={`block text-sm ${taken ? "text-rust" : "text-gold"}`}>
-                    {taken ? "Booked for these dates" : est != null ? `${money(est)} for your stay` : r.rate != null ? `${money(r.rate)} a night` : "Rate on request"}
+                    {taken ? "Unavailable for these dates/times" : est != null ? `${money(est)} for your stay` : r.rate != null ? `${money(r.rate)} a night` : "Rate on request"}
                   </span>
                 </label>
                 <Link href={`/rooms/${r.id}`} className="text-sm text-slate underline underline-offset-4 hover:text-ink">
@@ -189,7 +189,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
         </ul>
         {errors.rooms && <p role="alert" className="mt-3 text-sm text-rust">{errors.rooms}</p>}
         {rooms.length > 0 && nights > 0 && (
-          <div className="mt-6 rounded-2xl bg-ink p-5 text-white">
+          <div className="navy-panel mt-6 rounded-[1.75rem] p-6 text-white shadow-raised">
             <p className="text-sm text-white/70">Estimated total for {nights} night{nights === 1 ? "" : "s"}</p>
             <p className="font-display text-4xl text-brass">{estimates.total == null ? "Rate on request" : money(estimates.total)}</p>
             <p className="mt-1 text-sm text-white/70">We confirm the final amount with you on WhatsApp.</p>
@@ -199,8 +199,8 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
         )}
       </section>
 
-      <form onSubmit={submit} noValidate aria-labelledby="details-h">
-        <h2 id="details-h" className="text-3xl">2. Your details</h2>
+      <form onSubmit={submit} noValidate aria-labelledby="details-h" className="rounded-[2rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-5 shadow-card md:p-7">
+        <h2 id="details-h" className="text-4xl">2. Your details</h2>
         <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-5">
           <label className="col-span-2 block">
             <span className="mb-1.5 block text-sm font-medium">Full name</span>
@@ -323,12 +323,12 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
 
         <button
           type="submit"
-          className="mt-7 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full bg-ink px-7 font-medium text-white transition-colors hover:bg-navy-2"
+          className="pressable mt-7 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full bg-ink px-7 font-semibold text-white shadow-raised hover:bg-navy-2"
         >
           <MessageCircle size={20} aria-hidden /> Send request on WhatsApp
         </button>
         <p className="mt-3 text-center text-sm text-slate">
-          Sending a request does not hold the room. We confirm with you on WhatsApp first.
+          Standard check-in is 1:00 PM and checkout 11:00 AM, leaving 2 hours for housekeeping between guests. Sending a request does not hold the room; we confirm with you on WhatsApp first.
         </p>
       </form>
     </div>

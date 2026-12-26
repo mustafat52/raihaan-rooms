@@ -4,6 +4,7 @@ import { getRooms, getRules } from "@/lib/data";
 import { quote } from "@/lib/pricing";
 import { ADMIN } from "@/lib/admin-config";
 import { addDays, diffDays, isValidDate, newId, todayIST } from "@/lib/time";
+import { sendEnquiryEmail } from "@/lib/enquiry-email";
 import type { Booking } from "@/lib/types";
 
 // The booking form on the public site posts here, so each WhatsApp request also lands in the
@@ -105,5 +106,36 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ ok: false, error: "Could not save." }, { status: 500 });
   }
+
+  // Send the owner an email copy of the same enquiry. The saved admin request
+  // and WhatsApp flow remain available even if email is not configured yet or
+  // the email provider is temporarily unavailable.
+  const selectedRooms = rooms
+    .map((roomId) => all.find((room) => room.id === roomId))
+    .filter((room) => room !== undefined);
+  const estimates = booking.rooms.map((room) => ({ roomId: room.roomId, total: room.amount }));
+  const total =
+    estimates.length > 0 && estimates.every((estimate) => estimate.total !== null)
+      ? estimates.reduce((sum, estimate) => sum + (estimate.total ?? 0), 0)
+      : null;
+
+  await sendEnquiryEmail({
+    name,
+    phone,
+    its,
+    city: booking.city,
+    checkIn,
+    checkOut,
+    arrival,
+    departure,
+    daytime,
+    adults: booking.adults,
+    children: booking.children,
+    rooms: daytime ? [] : selectedRooms,
+    estimates: daytime ? [] : estimates,
+    total: daytime ? null : total,
+    notes: clean(body.notes, 500),
+  });
+
   return NextResponse.json({ ok: true });
 }

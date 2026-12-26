@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
-import { getBookings, getRooms } from "@/lib/data";
+import { getBookings, getExpenses, getPayments, getRooms } from "@/lib/data";
+import { paymentSummary, receivedFor } from "@/lib/payments";
 import { lastMonths, monthStats } from "@/lib/stats";
 import { fatemiSpan } from "@/lib/fatemi";
 import { datePart, fmtDate, isValidMonth, monthDates, monthLabel, money, shiftMonth, todayIST } from "@/lib/time";
@@ -15,12 +16,16 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const { m } = await searchParams;
   const thisMonth = todayIST().slice(0, 7);
   const ym = m && isValidMonth(m) ? m : thisMonth;
-  const [bookings, rooms] = await Promise.all([getBookings(), getRooms()]);
+  const [bookings, rooms, payments, expenses] = await Promise.all([getBookings(), getRooms(), getPayments(), getExpenses()]);
   const s = monthStats(ym, bookings, rooms);
   const hist = lastMonths(ym, 6, bookings, rooms);
   const d = monthDates(ym);
   const maxRev = Math.max(...hist.map((h) => h.revenue), 1);
   const topMax = Math.max(...s.perRoom.map((r) => r.nights), 1);
+  const monthBookings = bookings.filter((b) => b.status === "confirmed" && datePart(b.start).startsWith(ym));
+  const monthReceived = monthBookings.reduce((sum, b) => sum + receivedFor(b, payments), 0);
+  const monthOutstanding = monthBookings.reduce((sum, b) => sum + (paymentSummary(b, payments).balance ?? 0), 0);
+  const monthExpenses = expenses.filter((e) => e.date.startsWith(ym)).reduce((sum, e) => sum + e.amount, 0);
   const nav = "grid h-11 w-11 place-items-center rounded-full border border-line bg-white hover:bg-sand-2";
 
   return (
@@ -49,6 +54,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <Stat label="Rooms filled" value={`${s.occupancy}%`} hint="Of all nights available" />
       </StatStrip>
 
+      <section className="mt-4 grid grid-cols-3 overflow-hidden rounded-3xl border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] shadow-card max-md:grid-cols-1">
+        <div className="p-4 md:p-5"><p className="text-[11px] font-semibold uppercase tracking-[0.11em] text-slate">Received</p><p className="mt-2 font-display text-3xl">{money(monthReceived)}</p><p className="mt-1 text-xs text-slate">For bookings checking in this month</p></div>
+        <div className="border-line/70 p-4 max-md:border-t md:border-l md:p-5"><p className="text-[11px] font-semibold uppercase tracking-[0.11em] text-slate">Still to collect</p><p className="mt-2 font-display text-3xl">{money(monthOutstanding)}</p><p className="mt-1 text-xs text-slate"><Link href="/admin/payments" className="underline underline-offset-2">Open Payments</Link></p></div>
+        <div className="border-line/70 p-4 max-md:border-t md:border-l md:p-5"><p className="text-[11px] font-semibold uppercase tracking-[0.11em] text-slate">Expenses</p><p className="mt-2 font-display text-3xl">{money(monthExpenses)}</p><p className="mt-1 text-xs text-slate"><Link href="/admin/expenses" className="underline underline-offset-2">Open Expenses</Link></p></div>
+      </section>
+
       <section className={`${card} mt-6`}>
         <h2 className="text-3xl">Top rooms</h2>
         {s.perRoom.every((r) => r.nights === 0) ? (
@@ -71,7 +82,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       {(() => {
         const dues = bookings
           .filter((b) => b.status === "confirmed" && datePart(b.end) >= todayIST())
-          .map((b) => ({ b, balance: Math.max(0, b.rooms.reduce((sum, r) => sum + (r.amount ?? 0), 0) - b.advance) }))
+          .map((b) => ({ b, balance: paymentSummary(b, payments).balance ?? 0 }))
           .filter((x) => x.balance > 0)
           .sort((a, b2) => a.b.start.localeCompare(b2.b.start));
         if (dues.length === 0) return null;

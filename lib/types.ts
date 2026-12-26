@@ -96,3 +96,43 @@ export type RoomStatus = {
   cleanedAfterBookingId?: string;
   updatedAt: string;
 };
+
+export const PAYMENT_METHODS = ["Cash", "UPI", "Bank transfer", "Card", "Other"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** One amount received from a guest. The older booking.advance remains an opening amount until it is materialised as a payment entry. */
+export type Payment = {
+  id: string;
+  bookingId: string;
+  amount: number;
+  /** India-time calendar date, YYYY-MM-DD. */
+  date: string;
+  method: PaymentMethod;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export const EXPENSE_CATEGORIES = [
+  "Maintenance / Repairs",
+  "Housekeeping",
+  "Utilities",
+  "Supplies",
+  "Staff",
+  "Other",
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+/** Money spent on the property. roomId null means the whole property. */
+export type Expense = {
+  id: string;
+  date: string;
+  category: ExpenseCategory;
+  roomId: string | null;
+  amount: number;
+  paidTo: string;
+  method: PaymentMethod;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+};

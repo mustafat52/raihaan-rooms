@@ -12,13 +12,27 @@ import {
   recordLogin,
   requireAdmin,
 } from "@/lib/auth";
-import { getBlocksEndingFrom, getBookingsEndingFrom } from "@/lib/data";
+import { getBlocksEndingFrom, getBookingsEndingFrom, getPayments } from "@/lib/data";
 import { findConflicts, type Conflict } from "@/lib/availability";
 import { ROOMS } from "@/lib/rooms";
-import { datePart, diffDays, fmtDT, isValidDate, isValidDT, newId } from "@/lib/time";
+import { addDays, datePart, diffDays, fmtDT, fmtTime, isValidDate, isValidDT, newId, timePart, todayIST } from "@/lib/time";
 import { withSerial } from "@/lib/serial";
 import { deleteIdPhoto } from "@/lib/id-storage";
-import type { Block, Booking, BookingStatus, RateRule, RoomEdits, RoomSetting, Stay } from "@/lib/types";
+import {
+  EXPENSE_CATEGORIES,
+  PAYMENT_METHODS,
+  type Block,
+  type Booking,
+  type BookingStatus,
+  type Expense,
+  type Payment,
+  type PaymentMethod,
+  type RateRule,
+  type RoomEdits,
+  type RoomSetting,
+  type Stay,
+} from "@/lib/types";
+import { bookingTotal, receivedFor } from "@/lib/payments";
 import { deletePhoto, isAllowedPhoto, isUploaded, savePhoto, sniff } from "@/lib/storage";
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
@@ -38,6 +52,12 @@ const refresh = () => {
 };
 
 function conflictText(roomId: string, c: Conflict) {
+  if (c.reason === "buffer" && c.earliestArrival) {
+    return `${roomName(roomId)} needs 2 hours for housekeeping after checkout; earliest arrival is ${fmtTime(timePart(c.earliestArrival))} on ${fmtDT(c.earliestArrival).split(",")[0]}.`;
+  }
+  if (c.reason === "buffer" && c.latestCheckout) {
+    return `${roomName(roomId)} needs 2 hours for housekeeping before the next arrival; latest checkout is ${fmtTime(timePart(c.latestCheckout))} on ${fmtDT(c.latestCheckout).split(",")[0]}.`;
+  }
   const who = c.kind === "booking" ? `booked by ${c.label}` : `locked (${c.label})`;
   return `${roomName(roomId)} is already ${who} from ${fmtDT(c.start)} to ${fmtDT(c.end)}.`;
 }
@@ -124,8 +144,8 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
 
   if (input.status === "confirmed") {
     const [bookings, blocks] = await Promise.all([
-      getBookingsEndingFrom(datePart(input.start)),
-      getBlocksEndingFrom(datePart(input.start)),
+      getBookingsEndingFrom(addDays(datePart(input.start), -1)),
+      getBlocksEndingFrom(addDays(datePart(input.start), -1)),
     ]);
     for (const r of rooms) {
       const hit = findConflicts(r.roomId, { start: input.start, end: input.end }, bookings, blocks, existing?.id)[0];
@@ -133,10 +153,21 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
     }
   }
 
-  const total = rooms.reduce((sum, r) => sum + (r.amount ?? 0), 0);
-  const advance = num(input.advance, 0, 10_000_000);
-  if (total > 0 && advance > total) {
-    return { ok: false, error: "The advance is more than the booking total. Check the amounts." };
+  const pricedTotal = rooms.reduce((sum, r) => sum + (r.amount ?? 0), 0);
+  const allPriced = rooms.length > 0 && rooms.every((r) => r.amount != null);
+  // Once payment entries exist, money received is managed in Payments. The
+  // booking form then shows the received total read-only, and any advance
+  // value it sends is ignored so nothing can be counted twice.
+  const existingPayments = existing ? await getPayments([{ field: "bookingId", eq: existing.id }]) : [];
+  const advance = existingPayments.length > 0 ? (existing?.advance ?? 0) : num(input.advance, 0, 10_000_000);
+  const alreadyReceived = existing ? receivedFor({ ...existing, advance }, existingPayments) : advance;
+  if (allPriced && alreadyReceived > pricedTotal) {
+    return {
+      ok: false,
+      error: existingPayments.length > 0
+        ? "The room total is now less than the money already received. Correct the payment entries in Payments first."
+        : "The advance is more than the booking total. Check the amounts.",
+    };
   }
 
   const now = new Date().toISOString();
@@ -177,8 +208,8 @@ async function setBookingStatusInner(id: string, status: BookingStatus): Promise
   }
   if (status === "confirmed") {
     const [bookings, blocks] = await Promise.all([
-      getBookingsEndingFrom(datePart(b.start)),
-      getBlocksEndingFrom(datePart(b.start)),
+      getBookingsEndingFrom(addDays(datePart(b.start), -1)),
+      getBlocksEndingFrom(addDays(datePart(b.start), -1)),
     ]);
     for (const r of b.rooms) {
       const hit = findConflicts(r.roomId, b, bookings, blocks, b.id)[0];
@@ -191,6 +222,10 @@ async function setBookingStatusInner(id: string, status: BookingStatus): Promise
 }
 
 export async function deleteBooking(id: string): Promise<Result> {
+  return withSerial("bookings", () => deleteBookingInner(id));
+}
+
+async function deleteBookingInner(id: string): Promise<Result> {
   await requireAdmin();
   // Remove the staff record and its private ID photos too, so deleting a
   // booking does not leave guest ID images behind forever.
@@ -199,6 +234,9 @@ export async function deleteBooking(id: string): Promise<Result> {
     for (const k of g.idPhotos) await deleteIdPhoto(k);
   }
   if (stay) await db.del("stays", id);
+  for (const payment of await getPayments([{ field: "bookingId", eq: id }])) {
+    await db.del("payments", payment.id);
+  }
   await db.del("bookings", id);
   refresh();
   return { ok: true };
@@ -217,9 +255,9 @@ async function saveBlockInner(input: { roomIds: string[]; start: string; end: st
   if (!isValidDT(input.start) || !isValidDT(input.end)) return { ok: false, error: "Choose real dates and times to lock." };
   if (input.end <= input.start) return { ok: false, error: "The end must be after the start." };
 
-  const bookings = await getBookingsEndingFrom(datePart(input.start));
+  const bookings = await getBookingsEndingFrom(addDays(datePart(input.start), -1));
   for (const id of roomIds) {
-    const hit = findConflicts(id, input, bookings, [])[0];
+    const hit = findConflicts(id, input, bookings, [], undefined, { housekeepingBuffer: false })[0];
     if (hit) return { ok: false, error: `${conflictText(id, hit)} Cancel or move that booking first.` };
   }
   const block: Block = {
@@ -417,4 +455,169 @@ export async function deleteRule(id: string): Promise<Result> {
   await db.del("rules", id);
   refresh();
   return { ok: true };
+}
+
+// ---------- payments ----------
+
+export type PaymentInput = {
+  id?: string;
+  bookingId: string;
+  amount: number;
+  date: string;
+  method: string;
+  note: string;
+};
+
+const moneyAmount = (v: unknown) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 && n <= 10_000_000 ? n : null;
+};
+
+export async function savePayment(input: PaymentInput): Promise<Result> {
+  return withSerial("bookings", () => savePaymentInner(input));
+}
+
+async function savePaymentInner(input: PaymentInput): Promise<Result> {
+  await requireAdmin();
+  const booking = await db.get<Booking>("bookings", text(input.bookingId, 40));
+  if (!booking) return { ok: false, error: "This booking no longer exists." };
+  if (booking.status !== "confirmed") return { ok: false, error: "Payments can be recorded only for a confirmed booking." };
+
+  const amount = moneyAmount(input.amount);
+  if (amount == null) return { ok: false, error: "Enter an amount above zero." };
+  const date = text(input.date, 10);
+  if (!isValidDate(date)) return { ok: false, error: "Choose the date the payment was received." };
+  if (date > addDays(todayIST(), 1)) return { ok: false, error: "The payment date cannot be in the future." };
+  const method = PAYMENT_METHODS.find((m) => m === input.method) as PaymentMethod | undefined;
+  if (!method) return { ok: false, error: "Choose how the payment was received." };
+
+  const total = bookingTotal(booking);
+  if (total == null) {
+    return { ok: false, error: "Set the room amount on the booking first, then record the payment." };
+  }
+
+  let payments = await getPayments([{ field: "bookingId", eq: booking.id }]);
+  const existing = input.id ? payments.find((p) => p.id === input.id) : undefined;
+  if (input.id && !existing) return { ok: false, error: "This payment entry no longer exists." };
+
+  // Convert a legacy advance into a normal, editable payment entry the first
+  // time money is managed here, then clear it from the booking so the same
+  // rupees are never counted twice.
+  let advance = Math.max(0, booking.advance || 0);
+  if (advance > 0) {
+    const legacy: Payment = {
+      id: newId(),
+      bookingId: booking.id,
+      amount: advance,
+      date: isValidDate(datePart(booking.createdAt)) ? datePart(booking.createdAt) : todayIST(),
+      method: "Other",
+      note: "Advance recorded on the booking before the Payments section",
+      createdAt: booking.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    await db.put("payments", legacy.id, legacy);
+    payments = [legacy, ...payments];
+    advance = 0;
+    await db.put("bookings", booking.id, { ...booking, advance: 0, updatedAt: new Date().toISOString() });
+  }
+
+  const receivedWithoutThis = advance +
+    payments.filter((p) => p.id !== existing?.id).reduce((sum, p) => sum + p.amount, 0);
+  if (receivedWithoutThis + amount > total) {
+    const left = Math.max(0, total - receivedWithoutThis);
+    return {
+      ok: false,
+      error: left > 0
+        ? `That is more than the balance. Only ₹${left.toLocaleString("en-IN")} is left to receive.`
+        : "This booking is already fully paid.",
+    };
+  }
+
+  const now = new Date().toISOString();
+  const payment: Payment = {
+    id: existing?.id ?? newId(),
+    bookingId: booking.id,
+    amount,
+    date,
+    method,
+    note: text(input.note, 200),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+  await db.put("payments", payment.id, payment);
+  refresh();
+  return { ok: true, id: payment.id };
+}
+
+export async function deletePayment(id: string): Promise<Result> {
+  return withSerial("bookings", async () => {
+    await requireAdmin();
+    const payment = await db.get<Payment>("payments", text(id, 40));
+    if (!payment) return { ok: false, error: "This payment entry no longer exists." };
+    await db.del("payments", payment.id);
+    refresh();
+    return { ok: true };
+  });
+}
+
+// ---------- expenses ----------
+
+export type ExpenseInput = {
+  id?: string;
+  date: string;
+  category: string;
+  roomId: string | null;
+  amount: number;
+  paidTo: string;
+  method: string;
+  note: string;
+};
+
+export async function saveExpense(input: ExpenseInput): Promise<Result> {
+  return withSerial("expenses", () => saveExpenseInner(input));
+}
+
+async function saveExpenseInner(input: ExpenseInput): Promise<Result> {
+  await requireAdmin();
+  const amount = moneyAmount(input.amount);
+  if (amount == null) return { ok: false, error: "Enter an amount above zero." };
+  const date = text(input.date, 10);
+  if (!isValidDate(date)) return { ok: false, error: "Choose the date of the expense." };
+  if (date > addDays(todayIST(), 1)) return { ok: false, error: "The expense date cannot be in the future." };
+  const category = EXPENSE_CATEGORIES.find((c) => c === input.category);
+  if (!category) return { ok: false, error: "Choose what the expense was for." };
+  const method = PAYMENT_METHODS.find((m) => m === input.method) as PaymentMethod | undefined;
+  if (!method) return { ok: false, error: "Choose how it was paid." };
+  const roomId = input.roomId ? text(input.roomId, 40) : null;
+  if (roomId && !ROOMS.some((r) => r.id === roomId)) return { ok: false, error: "Choose a room, or Whole property." };
+
+  const existing = input.id ? await db.get<Expense>("expenses", text(input.id, 40)) : null;
+  if (input.id && !existing) return { ok: false, error: "This expense no longer exists." };
+  const now = new Date().toISOString();
+  const expense: Expense = {
+    id: existing?.id ?? newId(),
+    date,
+    category,
+    roomId,
+    amount,
+    paidTo: text(input.paidTo, 80),
+    method,
+    note: text(input.note, 300),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+  await db.put("expenses", expense.id, expense);
+  refresh();
+  return { ok: true, id: expense.id };
+}
+
+export async function deleteExpense(id: string): Promise<Result> {
+  return withSerial("expenses", async () => {
+    await requireAdmin();
+    const expense = await db.get<Expense>("expenses", text(id, 40));
+    if (!expense) return { ok: false, error: "This expense no longer exists." };
+    await db.del("expenses", expense.id);
+    refresh();
+    return { ok: true };
+  });
 }

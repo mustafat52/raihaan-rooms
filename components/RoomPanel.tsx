@@ -12,7 +12,7 @@ import { hijriLabel, nightsBetween, todayISO } from "@/lib/hijri";
 import { nextFreeDate, priceSummary, roomBusy, stayQuote } from "@/lib/public-pricing";
 import { fmtDate, fmtTime, money, todayIST } from "@/lib/time";
 
-const field = "min-h-12 w-full rounded-xl border-0 bg-white px-3 text-base text-ink";
+const field = "min-h-12 w-full rounded-2xl border-0 bg-white/95 px-3.5 text-base text-ink shadow-inner focus:outline-none focus:ring-4 focus:ring-brass/30";
 
 export default function RoomPanel({ room, rules, busy }: { room: Room; rules: RateRule[]; busy: Busy[] }) {
   const b = useBooking();
@@ -31,7 +31,7 @@ export default function RoomPanel({ room, rules, busy }: { room: Room; rules: Ra
   const when = (d: string, t: string) => `${fmtDate(d, "day")}, ${fmtTime(t)}`;
 
   return (
-    <aside className="self-start rounded-3xl bg-ink p-6 text-white lg:sticky lg:top-24">
+    <aside className="navy-panel self-start rounded-[2rem] p-6 text-white shadow-raised ring-1 ring-brass/25 lg:sticky lg:top-24 md:p-7">
       <h2 className="font-display text-3xl text-brass">Check availability</h2>
       {base != null && (
         <p className="mt-1 text-sm text-white/70">
@@ -61,12 +61,12 @@ export default function RoomPanel({ room, rules, busy }: { room: Room; rules: Ra
       <div role="status" aria-live="polite" className="mt-3">
         {!hasDates ? (
           <p className="rounded-xl bg-white/10 px-4 py-3 text-sm text-white/80">
-            Choose when you arrive and leave to see if this room is free. Usual times are {fmtTime(ADMIN.checkInTime)} check-in and {fmtTime(ADMIN.checkOutTime)} check-out.
+            Choose when you arrive and leave to see if this room is free. Standard check-in is {fmtTime(ADMIN.checkInTime)} and checkout {fmtTime(ADMIN.checkOutTime)}, leaving 2 hours for housekeeping between guests.
           </p>
         ) : taken ? (
           <div className="rounded-xl bg-rust/25 px-4 py-3 text-sm">
             <p className="flex items-center gap-2 font-semibold"><CircleX size={18} aria-hidden /> Not available</p>
-            <p className="mt-1 text-white/85">{room.name} is booked for part of {when(b.checkIn, inTime)} to {when(b.checkOut, outTime)}.</p>
+            <p className="mt-1 text-white/85">{room.name} is not available for {when(b.checkIn, inTime)} to {when(b.checkOut, outTime)}, including the 2-hour housekeeping gap between guests.</p>
             {again && <p className="mt-1 text-white/85">Free for {nights} night{nights === 1 ? "" : "s"} from {fmtDate(again, "day")}.</p>}
           </div>
         ) : (

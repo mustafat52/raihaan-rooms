@@ -16,10 +16,12 @@ export default function BookingRow({
   booking: b,
   roomNames,
   reply = false,
+  received,
 }: {
   booking: Booking;
   roomNames: string[];
   reply?: boolean;
+  received?: number;
 }) {
   const nights = Math.max(1, diffDays(datePart(b.start), datePart(b.end)));
   return (
@@ -51,7 +53,7 @@ export default function BookingRow({
       </Link>
       {reply && b.phone && (
         <a
-          href={waLink(b.phone, replyText(b, roomNames))}
+          href={waLink(b.phone, replyText(b, roomNames, received ?? b.advance))}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Reply to ${b.name} on WhatsApp`}

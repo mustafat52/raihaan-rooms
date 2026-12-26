@@ -8,8 +8,8 @@ import { hijriLabel, nightsBetween, todayISO } from "@/lib/hijri";
 
 // One joined bar: three sections split by thin dividers, with a round action button.
 const section =
-  "block rounded-2xl px-5 py-3 transition-colors hover:bg-sand-2 focus-within:bg-sand-2 focus-within:ring-2 focus-within:ring-gold md:rounded-full";
-const label = "block text-xs font-medium text-slate";
+  "block rounded-[1.4rem] px-5 py-3.5 transition-colors hover:bg-white/75 focus-within:bg-white focus-within:ring-2 focus-within:ring-gold/70 md:rounded-full";
+const label = "block text-[11px] font-bold uppercase tracking-[0.16em] text-gold";
 const control =
   "mt-0.5 h-7 min-h-0 w-full bg-transparent p-0 text-base font-medium text-ink outline-none";
 const divider = "hidden h-9 w-px bg-line md:block";
@@ -28,7 +28,7 @@ export default function AvailabilityBar() {
         e.preventDefault();
         router.push("/rooms");
       }}
-      className={`mx-auto grid max-w-5xl gap-1 rounded-[2rem] border border-line bg-white p-2 shadow-[0_24px_60px_-30px_rgb(31_39_51/0.45)] ${onRooms ? "md:grid-cols-[minmax(0,1fr)_auto_1fr_auto_0.8fr]" : "md:grid-cols-[minmax(0,1fr)_auto_1fr_auto_0.8fr_auto]"} md:items-center md:rounded-full`}
+      className={`glass mx-auto grid max-w-5xl gap-1 rounded-[2rem] border border-white/70 p-2 ring-1 ring-brass/25 ${onRooms ? "md:grid-cols-[minmax(0,1fr)_auto_1fr_auto_0.8fr]" : "md:grid-cols-[minmax(0,1fr)_auto_1fr_auto_0.8fr_auto]"} md:items-center md:rounded-full`}
     >
       <label className={section}>
         <span className={label}>Check-in</span>
@@ -68,7 +68,7 @@ export default function AvailabilityBar() {
       {!onRooms && (
       <button
         type="submit"
-        className="mt-1 flex min-h-14 items-center justify-center gap-2 rounded-full bg-ink px-7 font-medium text-white transition-colors hover:bg-slate md:ml-1 md:mt-0"
+        className="pressable mt-1 flex min-h-14 items-center justify-center gap-2 rounded-full bg-ink px-8 font-semibold text-white shadow-raised hover:bg-navy-2 md:ml-1 md:mt-0"
       >
         <Search size={18} aria-hidden /> See rooms
       </button>

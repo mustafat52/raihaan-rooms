@@ -1,11 +1,11 @@
 import { ADMIN } from "./admin-config";
-import { overlaps } from "./availability";
+import { overlaps, staysTooClose } from "./availability";
 import { nightPrice, quote } from "./pricing";
 import type { Busy } from "./public-data";
 import type { RateRule } from "./types";
 import { addDays, joinDT } from "./time";
 
-/** Is the room taken at any point between these two dates (check-in and check-out times applied)? */
+/** Is the room taken, or inside its 2-hour housekeeping turnaround, for these dates/times? */
 export function roomBusy(
   busy: Busy[],
   roomId: string,
@@ -16,7 +16,7 @@ export function roomBusy(
 ): boolean {
   if (!checkIn || !checkOut || checkOut <= checkIn) return false;
   const a = { start: joinDT(checkIn, arrival || ADMIN.checkInTime), end: joinDT(checkOut, departure || ADMIN.checkOutTime) };
-  return busy.some((b) => b.roomId === roomId && overlaps(a, b));
+  return busy.some((b) => b.roomId === roomId && (b.kind === "block" ? overlaps(a, b) : staysTooClose(a, b)));
 }
 
 /** The first arrival date on or after `from` when the room is free for this many nights (looks half a year ahead). */

@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { BedDouble, CalendarDays, Check, MessageCircle, Pencil, Search, X } from "lucide-react";
-import type { Booking } from "@/lib/types";
+import type { Booking, Payment } from "@/lib/types";
 import { setBookingStatus } from "@/app/admin/actions";
 import { datePart, diffDays, fmtDate, fmtTime, money, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
-import { bookingTotal, replyText, waLink } from "@/lib/admin-utils";
+import { replyText, waLink } from "@/lib/admin-utils";
+import { paymentSummary } from "@/lib/payments";
 import { EmptyState, StatusBadge, btnLight } from "./Bits";
 
 export type FilterKey = "requests" | "upcoming" | "inhouse" | "past" | "cancelled" | "all";
@@ -42,11 +43,13 @@ function match(b: Booking, f: FilterKey, today: string): boolean {
 
 export default function BookingList({
   bookings,
+  payments,
   roomNames,
   today,
   initial,
 }: {
   bookings: Booking[];
+  payments: Payment[];
   roomNames: Record<string, string>;
   today: string;
   initial: FilterKey;
@@ -145,7 +148,7 @@ export default function BookingList({
           {list.map((b) => {
             const names = b.rooms.map((r) => roomNames[r.roomId] ?? r.roomId);
             const nights = Math.max(1, diffDays(datePart(b.start), datePart(b.end)));
-            const total = bookingTotal(b);
+            const { total, received, balance } = paymentSummary(b, payments);
             return (
               <li
                 key={b.id}
@@ -177,17 +180,17 @@ export default function BookingList({
                   <p className="pl-[1.375rem] text-xs text-gold">
                     {fatemiLabel(datePart(b.start))} → {fatemiLabel(datePart(b.end))}
                   </p>
-                  {total > 0 ? (
+                  {total != null && total > 0 ? (
                     <p className="mt-1 text-sm text-slate">
                       {money(total)}
-                      {b.advance > 0 && ` · advance ${money(b.advance)}`}
-                      {b.status === "confirmed" && total - b.advance > 0 && (
+                      {received > 0 && ` · received ${money(received)}`}
+                      {b.status === "confirmed" && (balance ?? 0) > 0 && (
                         <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-brass/50 bg-amber-soft px-2 py-0.5 text-xs font-semibold text-[#7a5a14]">
                           <span className="h-1.5 w-1.5 rounded-full bg-brass" aria-hidden />
-                          {money(total - b.advance)} due
+                          {money(balance)} due
                         </span>
                       )}
-                      {b.status === "confirmed" && total - b.advance <= 0 && (
+                      {b.status === "confirmed" && balance === 0 && (
                         <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-palm/30 bg-palm-soft px-2 py-0.5 text-xs font-semibold text-palm">
                           <span className="h-1.5 w-1.5 rounded-full bg-palm" aria-hidden />
                           Paid
@@ -201,7 +204,7 @@ export default function BookingList({
                 <div className="mt-3 flex gap-2 [&>*]:flex-1 [&>*]:!px-2 sm:[&>*]:flex-none sm:[&>*]:!px-5">
                   {b.phone && (
                     <a
-                      href={waLink(b.phone, replyText(b, names))}
+                      href={waLink(b.phone, replyText(b, names, received))}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={`${btnLight} text-palm shadow-card transition hover:-translate-y-px hover:shadow-raised active:translate-y-0 active:scale-[0.97]`}

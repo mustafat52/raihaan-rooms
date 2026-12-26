@@ -47,7 +47,7 @@ export default function RoomGallery({ images, name }: { images: string[]; name: 
 
   return (
     <section aria-label={`Photos of ${name}`} className="min-w-0 max-w-full">
-      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-ink" tabIndex={0} onKeyDown={(e) => { if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); }} {...swipe}>
+      <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem] bg-ink shadow-raised ring-1 ring-line/70" tabIndex={0} onKeyDown={(e) => { if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); }} {...swipe}>
         <Frame key={images[i]} src={images[i]} alt={`${name}, photo ${i + 1} of ${n}`} eager={i === 0} />
         {n > 1 && (
           <>
@@ -69,7 +69,7 @@ export default function RoomGallery({ images, name }: { images: string[]; name: 
               aria-selected={k === i}
               aria-label={`Photo ${k + 1}`}
               onClick={() => setI(k)}
-              className={`h-16 w-20 shrink-0 overflow-hidden rounded-lg transition-opacity ${k === i ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "opacity-60 hover:opacity-100"}`}
+              className={`h-16 w-20 shrink-0 overflow-hidden rounded-xl transition-opacity ${k === i ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "opacity-60 hover:opacity-100"}`}
             >
               <span className="relative block h-full w-full">
                 <Photo src={src} alt="" sizes="96px" quality={50} className="object-cover" />

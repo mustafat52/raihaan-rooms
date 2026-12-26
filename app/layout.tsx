@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     template: "%s | Raihan Rooms, Surat",
   },
   description:
-    "Simple, clean rooms in Begampura, Surat. Choose a room, send your request on WhatsApp, and we'll confirm with you directly.",
+    "Family-run rooms in Begampura, Surat, moments from Mazaar e Saifee. Choose a room, send your request on WhatsApp, and we confirm with you directly.",
   openGraph: {
     title: "Raihan Rooms, Surat",
     description:
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#12213b",
+  themeColor: "#050d18",
   width: "device-width",
   initialScale: 1,
 };

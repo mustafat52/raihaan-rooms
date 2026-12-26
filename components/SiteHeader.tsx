@@ -21,14 +21,14 @@ export default function SiteHeader() {
   useEffect(() => setOpen(false), [path]);
 
   return (
-    <header className="sticky top-0 z-40 bg-ink text-white">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+    <header className="sticky top-0 z-40 border-b border-brass/20 bg-deep/92 text-white shadow-[0_18px_40px_-24px_rgb(5_13_24/0.9)] backdrop-blur-xl">
+      <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between px-5 md:px-8">
         <Link href="/" className="flex items-center gap-3" aria-label="Raihan Rooms, home">
-          <ArchMark className="h-7 w-5 text-brass" />
-          <span className="font-display text-2xl leading-none">Raihan Rooms</span>
+          <span className="arch-sm grid h-11 w-9 place-items-center bg-white/[0.06] ring-1 ring-inset ring-brass/40"><ArchMark className="mt-1 h-7 w-5 text-brass" /></span>
+          <span><span className="block font-display text-[1.65rem] leading-none">Raihan Rooms</span><span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.24em] text-brass/90">Begampura · Surat</span></span>
         </Link>
 
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Main">
+        <nav className="hidden items-center gap-8 md:flex" aria-label="Main">
           {LINKS.map((l) => {
             const active = path === l.href || path.startsWith(`${l.href}/`);
             return (
@@ -36,7 +36,7 @@ export default function SiteHeader() {
                 key={l.href}
                 href={l.href}
                 aria-current={active ? "page" : undefined}
-                className={`py-2 text-[15px] underline-offset-[10px] hover:text-brass ${
+                className={`py-2 text-[15px] font-medium tracking-wide underline-offset-[12px] transition-colors hover:text-brass ${
                   active ? "text-brass underline decoration-brass decoration-2" : "text-white/85"
                 }`}
               >
@@ -46,7 +46,7 @@ export default function SiteHeader() {
           })}
           <Link
             href="/book"
-            className="rounded-full bg-brass px-5 py-2 text-[15px] font-semibold text-ink transition-colors hover:bg-white"
+            className="pressable rounded-full bg-gradient-to-b from-[#e3b45e] to-brass px-6 py-3 text-[15px] font-semibold text-deep shadow-card hover:brightness-110"
           >
             {selected.length > 0 ? `Your request (${selected.length})` : "Request a room"}
           </Link>
@@ -67,13 +67,13 @@ export default function SiteHeader() {
       </div>
 
       {open && (
-        <nav className="border-t border-white/10 bg-ink px-5 pb-6 pt-2 md:hidden" aria-label="Mobile">
+        <nav className="border-t border-white/10 bg-deep px-5 pb-7 pt-2 md:hidden" aria-label="Mobile">
           {LINKS.map((l) => (
             <Link key={l.href} href={l.href} className="block border-b border-white/10 py-4 font-display text-2xl">
               {l.label}
             </Link>
           ))}
-          <Link href="/book" className="mt-5 flex min-h-12 items-center justify-center rounded-full bg-brass font-semibold text-ink">
+          <Link href="/book" className="mt-5 flex min-h-14 items-center justify-center rounded-full bg-gradient-to-b from-[#e3b45e] to-brass font-semibold text-deep">
             {selected.length > 0 ? `Your request (${selected.length})` : "Request a room"}
           </Link>
         </nav>

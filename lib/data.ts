@@ -1,7 +1,7 @@
 import { db } from "./db";
 import type { Where } from "./db/types";
 import { ROOMS, type Room } from "./rooms";
-import type { Block, Booking, RateRule, RoomSetting, RoomStatus } from "./types";
+import type { Block, Booking, Expense, Payment, RateRule, RoomSetting, RoomStatus } from "./types";
 
 export type AdminRoom = Room & { baseRate: number | null; active: boolean };
 
@@ -48,4 +48,14 @@ export async function loadAll() {
     getRules(),
   ]);
   return { rooms, bookings, blocks, rules };
+}
+
+export async function getPayments(where?: Where[]): Promise<Payment[]> {
+  const list = await db.list<Payment>("payments", where);
+  return list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getExpenses(where?: Where[]): Promise<Expense[]> {
+  const list = await db.list<Expense>("expenses", where);
+  return list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 }

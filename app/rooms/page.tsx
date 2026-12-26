@@ -14,7 +14,7 @@ export default async function RoomsPage() {
       <PageIntro title="Our rooms">
         Singles, doubles, family rooms and apartments with a kitchen. Prices are shown for every room. Add one or several to your request.
       </PageIntro>
-      <div className="mx-auto max-w-6xl px-5 pb-12 pt-10">
+      <div className="mx-auto max-w-7xl px-5 pb-12 pt-10">
         <RoomsExplorer rooms={rooms} rules={rules} busy={busy} />
       </div>
     </main>

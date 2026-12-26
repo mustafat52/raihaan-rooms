@@ -6,8 +6,8 @@ import { SITE } from "@/lib/config";
 export const metadata: Metadata = { title: "Contact" };
 
 export default function ContactPage() {
-  const card = "flex flex-col rounded-3xl border border-line bg-white p-7 transition-colors";
-  const icon = "mb-6 grid h-12 w-12 place-items-center rounded-full bg-ink text-brass";
+  const card = "hover-lift flex flex-col rounded-[2rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-7 shadow-card transition-colors";
+  const icon = "arch-sm mb-6 grid h-14 w-12 place-items-center bg-ink text-brass shadow-card ring-1 ring-inset ring-brass/35";
   const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(SITE.addressLines.join(" "))}`;
 
   return (
@@ -16,7 +16,7 @@ export default function ContactPage() {
         For reservations or any question, message us on WhatsApp or call. We reply as soon as we can.
       </PageIntro>
 
-      <div className="mx-auto grid max-w-6xl gap-5 px-5 py-14 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mx-auto grid max-w-7xl gap-5 px-5 py-14 md:px-8 sm:grid-cols-2 lg:grid-cols-4">
         <a href={`https://wa.me/${SITE.whatsapp}`} target="_blank" rel="noopener noreferrer" className={`${card} hover:bg-sand-2`}>
           <span className={icon}><MessageCircle size={22} aria-hidden /></span>
           <p className="text-sm text-slate">WhatsApp</p>

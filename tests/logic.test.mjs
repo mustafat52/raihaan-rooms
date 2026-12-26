@@ -4,7 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isValidDate, isValidDT, isValidMonth, addDays, diffDays } from "../.test-build/time.js";
-import { overlaps, findConflicts } from "../.test-build/availability.js";
+import { overlaps, findConflicts, staysTooClose } from "../.test-build/availability.js";
+import { paymentSummary } from "../.test-build/payments.js";
 import { stayNights, quote } from "../.test-build/pricing.js";
 import { monthStats } from "../.test-build/stats.js";
 
@@ -21,12 +22,18 @@ test("real calendar dates only", () => {
   assert.equal(isValidMonth("2026-00"), false);
 });
 
-test("checkout morning does not clash with next check-in", () => {
-  const a = { start: "2026-01-05T11:00", end: "2026-01-07T10:00" };
-  const b = { start: "2026-01-07T11:00", end: "2026-01-08T10:00" };
-  assert.equal(overlaps(a, b), false);
-  const early = { start: "2026-01-07T09:00", end: "2026-01-08T10:00" };
-  assert.equal(overlaps(a, early), true);
+test("housekeeping buffer: exactly 2 hours is allowed, less is blocked", () => {
+  const previous = { start: "2026-01-05T13:00", end: "2026-01-07T11:00" };
+  const exactlyTwoHours = { start: "2026-01-07T13:00", end: "2026-01-08T11:00" };
+  const oneHour59 = { start: "2026-01-07T12:59", end: "2026-01-08T11:00" };
+  const overlapping = { start: "2026-01-07T10:00", end: "2026-01-08T11:00" };
+  assert.equal(overlaps(previous, exactlyTwoHours), false);
+  assert.equal(staysTooClose(previous, exactlyTwoHours), false);
+  assert.equal(staysTooClose(previous, oneHour59), true);
+  assert.equal(staysTooClose(previous, overlapping), true);
+  // Symmetric: a stay ending too close before the next arrival is blocked too.
+  assert.equal(staysTooClose(oneHour59, previous), true);
+  assert.equal(staysTooClose(exactlyTwoHours, previous), false);
 });
 
 const booking = (over) => ({
@@ -64,4 +71,39 @@ test("daytime visit is not a booked night in stats", () => {
 test("date arithmetic", () => {
   assert.equal(addDays("2026-01-31", 1), "2026-02-01");
   assert.equal(diffDays("2026-01-05", "2026-01-07"), 2);
+});
+
+test("housekeeping buffer conflicts are explained and room-specific", () => {
+  const existing = booking({ id: "old", start: "2026-01-05T13:00", end: "2026-01-07T11:00" });
+  const tooEarly = { start: "2026-01-07T12:00", end: "2026-01-08T11:00" };
+  const hit = findConflicts("room-1", tooEarly, [existing], [])[0];
+  assert.equal(hit.reason, "buffer");
+  assert.equal(hit.earliestArrival, "2026-01-07T13:00");
+  assert.equal(findConflicts("room-2", tooEarly, [existing], []).length, 0);
+  assert.equal(findConflicts("room-1", tooEarly, [booking({ ...existing, status: "pending" })], []).length, 0);
+
+  const next = booking({ id: "next", start: "2026-01-09T13:00", end: "2026-01-10T11:00" });
+  const leavesTooLate = { start: "2026-01-08T13:00", end: "2026-01-09T11:30" };
+  const reverse = findConflicts("room-1", leavesTooLate, [next], [])[0];
+  assert.equal(reverse.reason, "buffer");
+  assert.equal(reverse.latestCheckout, "2026-01-09T11:00");
+
+  // Owner locks do not gain a housekeeping buffer.
+  const lock = { id: "lock", roomIds: ["room-1"], start: "2026-01-07T11:30", end: "2026-01-07T12:30", reason: "Repair", createdAt: "" };
+  assert.equal(findConflicts("room-1", tooEarly, [], [lock]).length, 1); // overlaps the lock itself
+  const afterLock = { start: "2026-01-07T12:30", end: "2026-01-08T11:00" };
+  assert.equal(findConflicts("room-1", afterLock, [], [lock]).length, 0);
+});
+
+test("payment summary never double-counts the legacy advance", () => {
+  const b = booking({ advance: 500, rooms: [{ roomId: "room-1", amount: 2000 }] });
+  const entries = [
+    { id: "p1", bookingId: "x", amount: 700, date: "2026-01-06", method: "UPI", note: "", createdAt: "", updatedAt: "" },
+    { id: "p2", bookingId: "other", amount: 9999, date: "2026-01-06", method: "Cash", note: "", createdAt: "", updatedAt: "" },
+  ];
+  assert.deepEqual(paymentSummary(b, entries), { total: 2000, received: 1200, balance: 800, status: "part-paid" });
+  assert.equal(paymentSummary({ ...b, advance: 0 }, []).status, "due");
+  assert.equal(paymentSummary(b, [{ ...entries[0], amount: 1500 }]).status, "paid");
+  const unpriced = booking({ rooms: [{ roomId: "room-1", amount: null }] });
+  assert.deepEqual(paymentSummary(unpriced, []), { total: null, received: 0, balance: null, status: "unpriced" });
 });
