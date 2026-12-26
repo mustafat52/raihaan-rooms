@@ -142,12 +142,12 @@ export default function BookingEditor({
   }
 
   const lbl = "mb-1.5 block text-sm font-medium";
-  const sec = "rounded-[1.75rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-5 shadow-card md:p-6";
+  const sec = "rounded-lg border border-[#d9d1bf] bg-[#fffdf7] p-4 md:p-5";
 
   return (
     <form onSubmit={submit} className="space-y-4 pb-28">
       {error && (
-        <p role="alert" className="rounded-2xl bg-rust-soft px-4 py-3 text-rust">
+        <p role="alert" className="rounded-lg border border-[#d8a99d] bg-[#f7e9e4] px-4 py-3 text-[#8f3d31]">
           {error}
         </p>
       )}
@@ -161,19 +161,19 @@ export default function BookingEditor({
               key={s.key}
               aria-pressed={status === s.key}
               onClick={() => setStatus(s.key)}
-              className={`min-h-14 rounded-2xl border px-2 py-2 text-center ${
-                status === s.key ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-sand-2"
+              className={`min-h-14 rounded-lg border px-2 py-2 text-center ${
+                status === s.key ? "border-[#22251f] bg-[#22251f] text-white" : "border-[#c9bfa6] bg-white hover:bg-[#faf6ea]"
               }`}
             >
               <span className="block text-sm font-medium">{s.label}</span>
-              <span className={`block text-xs ${status === s.key ? "text-white/70" : "text-slate"}`}>{s.hint}</span>
+              <span className={`block text-xs ${status === s.key ? "text-white/70" : "text-[#5f6459]"}`}>{s.hint}</span>
             </button>
           ))}
         </div>
       </section>
 
       <section className={`${sec} space-y-4`}>
-        <h2 className="text-2xl">Guest</h2>
+        <h2 className="text-lg">Guest</h2>
         <div>
           <label className={lbl} htmlFor="g-name">Name</label>
           <input id="g-name" className={field} value={name} onChange={(e) => setName(e.target.value)} required autoComplete="off" />
@@ -195,8 +195,8 @@ export default function BookingEditor({
       </section>
 
       <section className={`${sec} space-y-4`}>
-        <h2 className="text-2xl">Dates</h2>
-        <p className="-mt-2 text-sm text-slate">Check-in and checkout can be at any time — enter the guest’s exact times. Consecutive confirmed bookings on the same room need a 2-hour housekeeping gap between them.</p>
+        <h2 className="text-lg">Dates</h2>
+        <p className="-mt-2 text-sm text-[#5f6459]">Check-in and checkout can be at any time — enter the guest’s exact times. Consecutive confirmed bookings on the same room need a 2-hour housekeeping gap between them.</p>
         <div className="grid grid-cols-[minmax(0,1fr)_8.25rem] gap-3">
           <div>
             <label className={lbl} htmlFor="d-in">Check-in</label>
@@ -205,7 +205,7 @@ export default function BookingEditor({
                 setInDate(e.target.value);
                 if (e.target.value && (!outDate || outDate <= e.target.value)) setOutDate(addDays(e.target.value, 1));
               }} />
-            {inDate && <p className="mt-1 text-xs text-gold">{fatemiLabel(inDate)}</p>}
+            {inDate && <p className="mt-1 text-xs text-[#7c5a12]">{fatemiLabel(inDate)}</p>}
           </div>
           <div>
             <label className={lbl} htmlFor="t-in">Time</label>
@@ -214,15 +214,15 @@ export default function BookingEditor({
           <div>
             <label className={lbl} htmlFor="d-out">Check-out</label>
             <input id="d-out" type="date" className={field} min={inDate || undefined} value={outDate} onChange={(e) => setOutDate(e.target.value)} required />
-            {outDate && <p className="mt-1 text-xs text-gold">{fatemiLabel(outDate)}</p>}
+            {outDate && <p className="mt-1 text-xs text-[#7c5a12]">{fatemiLabel(outDate)}</p>}
           </div>
           <div>
             <label className={lbl} htmlFor="t-out">Time</label>
             <input id="t-out" type="time" className={field} value={outTime} onChange={(e) => setOutTime(e.target.value)} required />
           </div>
         </div>
-        {(!inTime || !outTime) && <p className="text-sm text-slate">Enter both exact times to see which rooms are free.</p>}
-        {start && end && !validRange && <p className="text-sm text-rust">Check-out must be after check-in.</p>}
+        {(!inTime || !outTime) && <p className="text-sm text-[#5f6459]">Enter both exact times to see which rooms are free.</p>}
+        {start && end && !validRange && <p className="text-sm text-[#8f3d31]">Check-out must be after check-in.</p>}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={lbl} htmlFor="n-ad">Adults</label>
@@ -236,35 +236,35 @@ export default function BookingEditor({
       </section>
 
       <section className={sec}>
-        <h2 className="text-2xl">Rooms</h2>
-        <p className="mb-3 text-sm text-slate">
+        <h2 className="text-lg">Rooms</h2>
+        <p className="mb-3 text-sm text-[#5f6459]">
           {validRange ? "Rooms already taken for these dates and times are marked." : "Choose the dates and exact times first to see which rooms are free."}
         </p>
-        <ul className="space-y-2">
+        <ul className="ops-register">
           {rooms.map((r) => {
             const on = picked.includes(r.id);
             const i = info[r.id];
             const taken = !!i?.conflict;
             return (
-              <li key={r.id} className={`rounded-2xl border p-3 ${on ? "border-ink" : "border-line"} ${taken && !on ? "bg-sand-2/60" : ""}`}>
+              <li key={r.id} className={`px-3 py-2.5 ${on ? "bg-[#eef0e6]" : "bg-[#fffdf7]"} ${taken && !on ? "opacity-70" : ""}`}>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3">
-                  <input type="checkbox" className="h-5 w-5 accent-[#1f2733]" checked={on} disabled={taken && !on && status === "confirmed"} onChange={() => toggle(r.id)} />
+                  <input type="checkbox" className="h-5 w-5 accent-[#3d5c40]" checked={on} disabled={taken && !on && status === "confirmed"} onChange={() => toggle(r.id)} />
                   <span className="flex-1">
                     <span className="block font-medium">
-                      {r.name} {!r.active && <span className="text-xs text-slate">(switched off)</span>}
+                      {r.name} {!r.active && <span className="text-xs text-[#5f6459]">(switched off)</span>}
                     </span>
-                    <span className="block text-xs text-slate">
+                    <span className="block text-xs text-[#5f6459]">
                       {r.typeLabel} · {r.floor}
                     </span>
                   </span>
                   {validRange && (
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${taken ? "bg-rust-soft text-rust" : "bg-palm-soft text-palm"}`}>
+                    <span className={`ops-status ${taken ? "text-[#8f3d31]" : "text-[#3d5c40]"}`}>
                       {taken ? (i.conflict!.reason === "buffer" ? "Housekeeping" : "Taken") : "Free"}
                     </span>
                   )}
                 </label>
                 {taken && (
-                  <p className="mt-1 pl-8 text-xs text-rust">
+                  <p className="mt-1 pl-8 text-xs text-[#8f3d31]">
                     {i.conflict!.reason === "buffer"
                       ? i.conflict!.earliestArrival
                         ? `Needs 2 hours for housekeeping after checkout — earliest arrival ${fmtTime(timePart(i.conflict!.earliestArrival))}`
@@ -274,13 +274,13 @@ export default function BookingEditor({
                 )}
                 {on && (
                   <div className="mt-2 flex items-center gap-2 pl-8">
-                    <label htmlFor={`amt-${r.id}`} className="whitespace-nowrap text-sm text-slate">Amount ₹</label>
+                    <label htmlFor={`amt-${r.id}`} className="whitespace-nowrap text-sm text-[#5f6459]">Amount ₹</label>
                     <input
                       id={`amt-${r.id}`}
                       type="number"
                       min={0}
                       inputMode="numeric"
-                      className="w-32 rounded-xl border border-line px-3 py-2 text-base"
+                      className="min-h-11 w-32 rounded-lg border border-[#c9bfa6] px-3 py-2 text-base tabular-nums focus:border-[#3d5c40] focus:outline-none focus:ring-2 focus:ring-[#3d5c40]/25"
                       value={touched.current.has(r.id) ? manual[r.id] ?? "" : i?.auto ?? ""}
                       placeholder="Not set"
                       onChange={(e) => {
@@ -309,33 +309,33 @@ export default function BookingEditor({
       </section>
 
       <section className={`${sec} space-y-4`}>
-        <h2 className="text-2xl">Payment</h2>
+        <h2 className="text-lg">Payment</h2>
         <div className="flex items-baseline justify-between">
-          <span className="text-slate">Total</span>
-          <span className="font-display text-3xl">{picked.length === 0 ? "—" : total > 0 ? money(total) : "Not priced"}</span>
+          <span className="text-[#5f6459]">Total</span>
+          <span className="text-2xl font-semibold tabular-nums">{picked.length === 0 ? "—" : total > 0 ? money(total) : "Not priced"}</span>
         </div>
         {picked.length > 0 && total === 0 && (
-          <p className="text-sm text-rust">No price is set for the chosen room(s) yet. Type an amount above, or set prices on the Prices page.</p>
+          <p className="text-sm text-[#8f3d31]">No price is set for the chosen room(s) yet. Type an amount above, or set prices on the Prices page.</p>
         )}
         {total > 0 && received > total && (
-          <p role="alert" className="text-sm text-rust">Money received is more than the total — check the amounts before saving.</p>
+          <p role="alert" className="text-sm text-[#8f3d31]">Money received is more than the total — check the amounts before saving.</p>
         )}
         {hasPaymentEntries ? (
-          <div className="rounded-2xl bg-sand-2/70 px-4 py-3 text-sm">
+          <div className="rounded-lg border border-[#e3dbc8] bg-[#faf6ea] px-4 py-3 text-sm">
             <span className="font-medium">Received so far: {money(received)}.</span>{" "}
-            <span className="text-slate">Payment entries are managed in</span>{" "}
+            <span className="text-[#5f6459]">Payment entries are managed in</span>{" "}
             <Link href="/admin/payments" className="font-medium underline underline-offset-2">Payments</Link>
-            <span className="text-slate">, so this total cannot be edited here.</span>
+            <span className="text-[#5f6459]">, so this total cannot be edited here.</span>
           </div>
         ) : (
           <div>
             <label className={lbl} htmlFor="p-adv">Advance received ₹</label>
             <input id="p-adv" type="number" min={0} inputMode="numeric" className={field} value={advance} onChange={(e) => setAdvance(Number(e.target.value))} />
-            <p className="mt-1 text-xs text-slate">Later payments can be recorded one by one in Payments.</p>
+            <p className="mt-1 text-xs text-[#5f6459]">Later payments can be recorded one by one in Payments.</p>
           </div>
         )}
         <div className="flex items-baseline justify-between">
-          <span className="text-slate">Balance</span>
+          <span className="text-[#5f6459]">Balance</span>
           <span className="font-medium">{money(Math.max(0, total - received))}</span>
         </div>
         <div>
@@ -351,24 +351,24 @@ export default function BookingEditor({
               href={waLink(booking.phone, replyText(booking, picked.map((id) => rooms.find((r) => r.id === id)?.name ?? id), received))}
               target="_blank"
               rel="noopener noreferrer"
-              className={`${btnLight} text-palm`}
+              className={`${btnLight} text-[#3d5c40]`}
             >
               <MessageCircle size={16} aria-hidden /> Message on WhatsApp
             </a>
           )}
-          <button type="button" onClick={remove} disabled={saving} className={`${btnLight} text-rust`}>
+          <button type="button" onClick={remove} disabled={saving} className={`${btnLight} text-[#8f3d31]`}>
             <Trash2 size={16} aria-hidden /> Delete
           </button>
         </div>
       )}
 
-      <div className="fixed inset-x-0 bottom-[4.5rem] z-20 border-t border-line bg-paper/95 p-3 backdrop-blur md:bottom-0 md:left-72">
+      <div className="fixed inset-x-0 bottom-16 z-20 border-t border-[#b9ae94] bg-[#fffdf7] p-3 md:bottom-0 md:left-60">
         <div className="mx-auto flex max-w-3xl items-center gap-3">
           <button type="button" onClick={() => router.back()} className={btnLight}>
             Back
           </button>
           {picked.length > 0 && (
-            <p className="hidden text-sm text-slate sm:block">
+            <p className="hidden text-sm text-[#5f6459] sm:block">
               {picked.length} room{picked.length === 1 ? "" : "s"} · {total > 0 ? money(total) : "not priced"}
               {total > 0 && advance > 0 && ` · ${money(Math.max(0, total - received))} due`}
             </p>

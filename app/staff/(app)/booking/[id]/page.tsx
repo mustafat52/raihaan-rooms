@@ -24,22 +24,22 @@ export default async function StaffBooking({ params }: { params: Promise<{ id: s
   // Only what staff need. Prices and payments are not sent to this app.
   return (
     <>
-      <Link href="/staff" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-slate"><ArrowLeft size={16} aria-hidden /> Back</Link>
-      <h1 className="text-4xl">{booking.name}</h1>
-      <p className="mt-1 text-lg">{booking.rooms.map((r) => names[r.roomId] ?? r.roomId).join(", ")}</p>
+      <Link href="/staff" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#454a40]"><ArrowLeft size={16} aria-hidden /> Back</Link>
+      <h1 className="mt-1 text-[1.65rem] leading-tight">{booking.name}</h1>
+      <p className="mt-1 text-lg font-semibold">{booking.rooms.map((r) => names[r.roomId] ?? r.roomId).join(", ")}</p>
 
-      <div className="mt-4 grid gap-2 rounded-2xl border border-line bg-white p-4 text-[15px] sm:grid-cols-2">
-        <p><span className="block text-xs text-slate">Expected arrival</span>{fmtDT(booking.start)}</p>
-        <p><span className="block text-xs text-slate">Expected departure</span>{fmtDT(booking.end)}</p>
-        <p><span className="block text-xs text-slate">Guests</span>{booking.adults} adult{booking.adults === 1 ? "" : "s"}{booking.children ? `, ${booking.children} child${booking.children === 1 ? "" : "ren"}` : ""}</p>
-        {booking.city && <p><span className="block text-xs text-slate">From</span>{booking.city}</p>}
-        {booking.notes && <p className="sm:col-span-2"><span className="block text-xs text-slate">Notes</span>{booking.notes}</p>}
+      <div className="mt-4 grid gap-x-6 gap-y-3 rounded-lg border border-[#d9d1bf] bg-[#fffdf7] p-4 text-[15px] sm:grid-cols-2">
+        <p><span className="block text-xs font-semibold uppercase tracking-[0.07em] text-[#7a7e72]">Expected arrival</span>{fmtDT(booking.start)}</p>
+        <p><span className="block text-xs font-semibold uppercase tracking-[0.07em] text-[#7a7e72]">Expected departure</span>{fmtDT(booking.end)}</p>
+        <p><span className="block text-xs font-semibold uppercase tracking-[0.07em] text-[#7a7e72]">Guests</span>{booking.adults} adult{booking.adults === 1 ? "" : "s"}{booking.children ? `, ${booking.children} child${booking.children === 1 ? "" : "ren"}` : ""}</p>
+        {booking.city && <p><span className="block text-xs font-semibold uppercase tracking-[0.07em] text-[#7a7e72]">From</span>{booking.city}</p>}
+        {booking.notes && <p className="sm:col-span-2"><span className="block text-xs font-semibold uppercase tracking-[0.07em] text-[#7a7e72]">Notes</span>{booking.notes}</p>}
       </div>
 
       {tel && (
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <a href={`tel:${tel}`} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-line bg-white font-medium"><Phone size={18} aria-hidden /> Call</a>
-          <a href={waLink(booking.phone, `Salaam ${booking.name}, this is Raihan Rooms.`)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-line bg-white font-medium"><MessageCircle size={18} aria-hidden /> WhatsApp</a>
+          <a href={`tel:${tel}`} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#c9bfa6] bg-white font-semibold hover:bg-[#faf6ea]"><Phone size={18} aria-hidden /> Call</a>
+          <a href={waLink(booking.phone, `Salaam ${booking.name}, this is Raihan Rooms.`)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#c9bfa6] bg-white font-semibold hover:bg-[#faf6ea]"><MessageCircle size={18} aria-hidden /> WhatsApp</a>
         </div>
       )}
 

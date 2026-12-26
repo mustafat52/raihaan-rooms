@@ -26,14 +26,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const monthReceived = monthBookings.reduce((sum, b) => sum + receivedFor(b, payments), 0);
   const monthOutstanding = monthBookings.reduce((sum, b) => sum + (paymentSummary(b, payments).balance ?? 0), 0);
   const monthExpenses = expenses.filter((e) => e.date.startsWith(ym)).reduce((sum, e) => sum + e.amount, 0);
-  const nav = "grid h-11 w-11 place-items-center rounded-full border border-line bg-white hover:bg-sand-2";
+  const nav = "grid h-11 w-11 place-items-center rounded-lg border border-[#c9bfa6] bg-white hover:bg-[#faf6ea]";
 
   return (
     <div className="mx-auto max-w-3xl">
       <PageTitle title="Reports">
         <a
           href={`/admin/reports/export?m=${ym}`}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-white px-5 text-sm font-medium hover:bg-sand-2"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#c9bfa6] bg-white px-4 text-sm font-semibold hover:bg-[#faf6ea]"
         >
           <Download size={16} aria-hidden /> Export CSV
         </a>
@@ -41,8 +41,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="mb-5 flex items-center justify-between">
         <Link href={`/admin/reports?m=${shiftMonth(ym, -1)}`} aria-label="Previous month" className={nav}><ChevronLeft size={20} /></Link>
         <div className="text-center">
-          <p className="font-display text-3xl leading-none">{monthLabel(ym)}</p>
-          <p className="mt-1 text-sm text-gold">{fatemiSpan(d[0], d[d.length - 1])}</p>
+          <p className="text-xl font-semibold leading-none">{monthLabel(ym)}</p>
+          <p className="mt-1 text-sm text-[#7c5a12]">{fatemiSpan(d[0], d[d.length - 1])}</p>
         </div>
         <Link href={`/admin/reports?m=${shiftMonth(ym, 1)}`} aria-label="Next month" className={nav}><ChevronRight size={20} /></Link>
       </div>
@@ -54,23 +54,23 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <Stat label="Rooms filled" value={`${s.occupancy}%`} hint="Of all nights available" />
       </StatStrip>
 
-      <section className="mt-4 grid grid-cols-3 overflow-hidden rounded-3xl border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] shadow-card max-md:grid-cols-1">
-        <div className="p-4 md:p-5"><p className="text-[11px] font-semibold uppercase tracking-[0.11em] text-slate">Received</p><p className="mt-2 font-display text-3xl">{money(monthReceived)}</p><p className="mt-1 text-xs text-slate">For bookings checking in this month</p></div>
-        <div className="border-line/70 p-4 max-md:border-t md:border-l md:p-5"><p className="text-[11px] font-semibold uppercase tracking-[0.11em] text-slate">Still to collect</p><p className="mt-2 font-display text-3xl">{money(monthOutstanding)}</p><p className="mt-1 text-xs text-slate"><Link href="/admin/payments" className="underline underline-offset-2">Open Payments</Link></p></div>
-        <div className="border-line/70 p-4 max-md:border-t md:border-l md:p-5"><p className="text-[11px] font-semibold uppercase tracking-[0.11em] text-slate">Expenses</p><p className="mt-2 font-display text-3xl">{money(monthExpenses)}</p><p className="mt-1 text-xs text-slate"><Link href="/admin/expenses" className="underline underline-offset-2">Open Expenses</Link></p></div>
+      <section className="mt-4 grid grid-cols-3 overflow-hidden rounded-lg border border-[#d9d1bf] bg-[#fffdf7] max-md:grid-cols-1">
+        <div className="p-4 md:p-5"><p className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[#5f6459]">Received</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(monthReceived)}</p><p className="mt-1 text-xs text-[#5f6459]">For bookings checking in this month</p></div>
+        <div className="border-[#e3dbc8] p-4 max-md:border-t md:border-l md:p-5"><p className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[#5f6459]">Still to collect</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(monthOutstanding)}</p><p className="mt-1 text-xs text-[#5f6459]"><Link href="/admin/payments" className="underline underline-offset-2">Open Payments</Link></p></div>
+        <div className="border-[#e3dbc8] p-4 max-md:border-t md:border-l md:p-5"><p className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[#5f6459]">Expenses</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(monthExpenses)}</p><p className="mt-1 text-xs text-[#5f6459]"><Link href="/admin/expenses" className="underline underline-offset-2">Open Expenses</Link></p></div>
       </section>
 
       <section className={`${card} mt-6`}>
-        <h2 className="text-3xl">Top rooms</h2>
+        <h2 className="text-base">Top rooms</h2>
         {s.perRoom.every((r) => r.nights === 0) ? (
-          <p className="mt-3 text-slate">No confirmed bookings this month.</p>
+          <p className="mt-3 text-[#5f6459]">No confirmed bookings this month.</p>
         ) : (
           <ol className="mt-4 space-y-4">
             {s.perRoom.map((r, i) => (
               <li key={r.roomId}>
                 <div className="mb-1 flex justify-between gap-3 text-sm">
                   <span className="font-medium">{i + 1}. {r.name}</span>
-                  <span className="text-slate">{r.nights} nights · {money(r.revenue)}</span>
+                  <span className="text-[#5f6459]">{r.nights} nights · {money(r.revenue)}</span>
                 </div>
                 <Bar value={r.nights} max={topMax} />
               </li>
@@ -88,18 +88,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         if (dues.length === 0) return null;
         return (
           <section className={`${card} mt-6`}>
-            <h2 className="text-3xl">Balance still to collect</h2>
-            <p className="mt-1 text-sm text-slate">
+            <h2 className="text-base">Balance still to collect</h2>
+            <p className="mt-1 text-sm text-[#5f6459]">
               {money(dues.reduce((sum, x) => sum + x.balance, 0))} across {dues.length} upcoming{" "}
               {dues.length === 1 ? "booking" : "bookings"}.
             </p>
-            <ul className="mt-4 divide-y divide-line">
+            <ul className="mt-4 divide-y divide-[#e3dbc8]">
               {dues.slice(0, 10).map(({ b, balance }) => (
                 <li key={b.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                   <Link href={`/admin/bookings/${b.id}`} className="font-medium underline-offset-2 hover:underline">
                     {b.name}
                   </Link>
-                  <span className="text-slate">{fmtDateLabel(b.start)}</span>
+                  <span className="text-[#5f6459]">{fmtDateLabel(b.start)}</span>
                   <span className="font-medium">{money(balance)}</span>
                 </li>
               ))}
@@ -109,15 +109,15 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       })()}
 
       <section className={`${card} mt-6`}>
-        <h2 className="text-3xl">Last 6 months</h2>
+        <h2 className="text-base">Last 6 months</h2>
         <ul className="mt-4 space-y-4">
           {hist.map((h) => (
             <li key={h.ym}>
               <div className="mb-1 flex justify-between gap-3 text-sm">
                 <Link href={`/admin/reports?m=${h.ym}`} className="font-medium underline-offset-2 hover:underline">{monthLabel(h.ym)}</Link>
-                <span className="text-slate">{money(h.revenue)} · {h.nights} nights</span>
+                <span className="text-[#5f6459]">{money(h.revenue)} · {h.nights} nights</span>
               </div>
-              <Bar value={h.revenue} max={maxRev} tone="gold" />
+              <Bar value={h.revenue} max={maxRev}  />
             </li>
           ))}
         </ul>

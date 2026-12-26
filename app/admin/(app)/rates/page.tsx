@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Prices" };
 export default async function RatesPage() {
   const [rooms, rules] = await Promise.all([getRooms(), getRules()]);
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-4xl">
       <PageTitle title="Prices" />
       <RatesManager rooms={rooms} rules={rules} today={todayIST()} />
     </div>

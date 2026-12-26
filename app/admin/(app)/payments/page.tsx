@@ -11,7 +11,7 @@ export default async function PaymentsPage() {
   return (
     <div>
       <PageTitle title="Payments" />
-      <p className="-mt-4 mb-6 max-w-2xl text-slate">What each room was given for, how much has been received, and what balance is still to collect.</p>
+      <p className="-mt-3 mb-5 max-w-2xl text-sm text-[#5f6459]">What each room was given for, how much has been received, and what balance is still to collect.</p>
       <PaymentsManager
         bookings={bookings.filter((b) => b.status === "confirmed")}
         payments={payments}

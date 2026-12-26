@@ -55,32 +55,32 @@ export default function CalendarView({
         else if (k === "partial") partial++;
       }
       const full = active.length > 0 && busy === active.length;
-      const tone = full ? "bg-rust-soft" : busy > 0 ? "bg-amber-soft" : partial > 0 ? "bg-sand-2" : "bg-white";
+      const tone = full ? "bg-[#f3ddd6]" : busy > 0 ? "bg-[#f6ead0]" : partial > 0 ? "bg-[#f1ead9]" : "bg-[#fffdf7]";
       return { tone, label: busy > 0 ? `${busy}/${active.length}` : "" };
     }
     const s = statusOf(roomId, d);
-    if (s.kind === "booked") return { tone: "bg-rust-soft", label: s.booking.name.split(" ")[0] };
-    if (s.kind === "blocked") return { tone: "bg-sand", label: "Locked" };
-    if (s.kind === "partial") return { tone: "bg-amber-soft", label: "Part" };
-    return { tone: "bg-white", label: "" };
+    if (s.kind === "booked") return { tone: "bg-[#f3ddd6]", label: s.booking.name.split(" ")[0] };
+    if (s.kind === "blocked") return { tone: "bg-[#e9e2d2]", label: "Locked" };
+    if (s.kind === "partial") return { tone: "bg-[#f6ead0]", label: "Part" };
+    return { tone: "bg-[#fffdf7]", label: "" };
   }
 
   return (
     <div>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button aria-label="Previous month" onClick={() => setYm(shiftMonth(ym, -1))} className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white hover:bg-sand-2">
+        <button aria-label="Previous month" onClick={() => setYm(shiftMonth(ym, -1))} className="grid h-11 w-11 place-items-center rounded-lg border border-[#c9bfa6] bg-white hover:bg-[#faf6ea]">
           <ChevronLeft size={20} />
         </button>
         <div className="text-center">
-          <p className="font-display text-3xl leading-none">{monthLabel(ym)}</p>
-          <p className="mt-1 text-sm text-gold">{fatemiSpan(dates[0], dates[dates.length - 1])}</p>
+          <p className="text-xl font-semibold leading-none">{monthLabel(ym)}</p>
+          <p className="mt-1 text-sm text-[#7c5a12]">{fatemiSpan(dates[0], dates[dates.length - 1])}</p>
         </div>
-        <button aria-label="Next month" onClick={() => setYm(shiftMonth(ym, 1))} className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white hover:bg-sand-2">
+        <button aria-label="Next month" onClick={() => setYm(shiftMonth(ym, 1))} className="grid h-11 w-11 place-items-center rounded-lg border border-[#c9bfa6] bg-white hover:bg-[#faf6ea]">
           <ChevronRight size={20} />
         </button>
       </div>
 
-      <div className="mb-3 flex items-center gap-2">
+      <div className="ops-toolbar mb-3">
         <label htmlFor="cal-room" className="sr-only">Room</label>
         <select id="cal-room" value={roomId} onChange={(e) => setRoomId(e.target.value)} className={`${field} flex-1`}>
           <option value="all">All rooms</option>
@@ -94,10 +94,10 @@ export default function CalendarView({
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate" aria-hidden>
+      <div className="grid grid-cols-7 text-center text-xs font-semibold uppercase tracking-wide text-[#7a7e72]" aria-hidden>
         {DOW.map((d) => <div key={d} className="py-1">{d}</div>)}
       </div>
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 overflow-hidden rounded-lg border border-[#d9d1bf] bg-[#e3dbc8] gap-px">
         {Array.from({ length: lead }).map((_, i) => <div key={`e${i}`} />)}
         {dates.map((d) => {
           const c = cellInfo(d);
@@ -108,24 +108,24 @@ export default function CalendarView({
               key={d}
               onClick={() => { setSel(d); setLocking(false); }}
               aria-label={`${fmtDate(d, "long")}, ${fatemiLabel(d)}${c.label ? `, ${c.label}` : ""}`}
-              className={`relative flex min-h-[4.5rem] flex-col items-start rounded-xl border p-1.5 text-left ${c.tone} ${
-                sel === d ? "border-ink ring-1 ring-ink" : d === today ? "border-ink ring-2 ring-brass" : "border-line"
+              className={`relative flex min-h-[4.5rem] flex-col items-start p-1.5 text-left ${c.tone} ${
+                sel === d ? "outline outline-2 -outline-offset-2 outline-[#22251f]" : d === today ? "outline outline-2 -outline-offset-2 outline-[#3d5c40]" : ""
               }`}
             >
-              <span className={`text-sm font-medium ${d === today ? "grid h-6 min-w-6 place-items-center rounded-full bg-ink px-1 text-white" : ""}`}>{Number(d.slice(8))}</span>
-              <span className={`text-[11px] leading-none text-gold ${d === today ? "mt-1" : ""}`}>{f.d === 1 ? fatemiLabel(d).split(" ").slice(1, 2).join("") : f.d}</span>
-              {c.label && <span className="mt-auto w-full truncate text-[10px] leading-tight text-slate">{c.label}</span>}
-              {fest && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-gold" title={fest} />}
+              <span className={`text-sm tabular-nums ${d === today ? "font-bold text-[#3d5c40] underline decoration-2 underline-offset-4" : "font-medium"}`}>{Number(d.slice(8))}</span>
+              <span className={`text-[11px] leading-none text-[#7c5a12] ${d === today ? "mt-1" : ""}`}>{f.d === 1 ? fatemiLabel(d).split(" ").slice(1, 2).join("") : f.d}</span>
+              {c.label && <span className="mt-auto w-full truncate text-[10px] font-medium leading-tight text-[#454a40]">{c.label}</span>}
+              {fest && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#8a641c]" title={fest} />}
             </button>
           );
         })}
       </div>
 
-      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate" aria-label="Colour key">
-        <li><span className="mr-1 inline-block h-3 w-3 rounded border border-line bg-white align-middle" />Free</li>
-        <li><span className="mr-1 inline-block h-3 w-3 rounded bg-amber-soft align-middle" />Some rooms or part of the day</li>
-        <li><span className="mr-1 inline-block h-3 w-3 rounded bg-rust-soft align-middle" />Fully booked</li>
-        <li><span className="mr-1 inline-block h-2 w-2 rounded-full bg-gold align-middle" />Festival</li>
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#5f6459]" aria-label="Colour key">
+        <li><span className="mr-1 inline-block h-3 w-3 rounded-sm border border-[#d9d1bf] bg-[#fffdf7] align-middle" />Free</li>
+        <li><span className="mr-1 inline-block h-3 w-3 rounded-sm bg-[#f6ead0] align-middle" />Some rooms or part of the day</li>
+        <li><span className="mr-1 inline-block h-3 w-3 rounded-sm bg-[#f3ddd6] align-middle" />Fully booked</li>
+        <li><span className="mr-1 inline-block h-2 w-2 rounded-full bg-[#8a641c] align-middle" />Festival</li>
       </ul>
 
       {(sel || locking) && (
@@ -145,14 +145,14 @@ export default function CalendarView({
 
 function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40 md:items-center" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 md:items-center" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
-        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-[2rem] bg-paper p-5 pb-8 md:rounded-[2rem]"
+        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-lg border border-[#d9d1bf] bg-[#fffdf7] p-5 pb-8 md:rounded-lg"
         onClick={(e) => e.stopPropagation()}
       >
-        <button onClick={onClose} aria-label="Close" className="float-right grid h-11 w-11 place-items-center rounded-full hover:bg-sand">
+        <button onClick={onClose} aria-label="Close" className="float-right grid h-11 w-11 place-items-center rounded-lg hover:bg-[#faf6ea]">
           <X size={20} />
         </button>
         {children}
@@ -167,22 +167,22 @@ function DayDetail({
   const fest = festivalOn(date);
   return (
     <div>
-      <h2 className="text-3xl leading-tight">{fmtDate(date, "long")}</h2>
-      <p className="text-gold">{fatemiLabel(date)}{fest && <span className="ml-2 rounded-full bg-amber-soft px-2.5 py-0.5 text-xs text-[#7a5a14]">{fest}</span>}</p>
-      <ul className="mt-4 space-y-2">
+      <h2 className="text-xl leading-tight">{fmtDate(date, "long")}</h2>
+      <p className="mt-1 text-sm text-[#7c5a12]">{fatemiLabel(date)}{fest && <span className="ml-2 font-semibold">{fest}</span>}</p>
+      <ul className="ops-register mt-4">
         {rooms.map((r) => {
           const s = dayStatus(r.id, date, bookings, blocks);
           return (
-            <li key={r.id} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3">
+            <li key={r.id} className="flex min-h-12 items-center justify-between gap-3 bg-[#fffdf7] px-4 py-2.5">
               <span className="font-medium">{r.name}</span>
               {s.kind === "booked" ? (
-                <Link href={`/admin/bookings/${s.booking.id}`} className="text-sm text-rust underline underline-offset-2">{s.booking.name}</Link>
+                <Link href={`/admin/bookings/${s.booking.id}`} className="text-sm font-semibold text-[#8f3d31] underline underline-offset-2">{s.booking.name}</Link>
               ) : s.kind === "blocked" ? (
-                <span className="text-sm text-slate">Locked: {s.block.reason}</span>
+                <span className="text-sm text-[#5f6459]">Locked: {s.block.reason}</span>
               ) : s.kind === "partial" ? (
-                <Link href={`/admin/bookings/new?date=${date}&room=${r.id}`} className="text-sm text-[#7a5a14] underline underline-offset-2">Part of day</Link>
+                <Link href={`/admin/bookings/new?date=${date}&room=${r.id}`} className="text-sm font-semibold text-[#7c5a12] underline underline-offset-2">Part of day</Link>
               ) : (
-                <Link href={`/admin/bookings/new?date=${date}&room=${r.id}`} className="text-sm text-palm underline underline-offset-2">Free, book</Link>
+                <Link href={`/admin/bookings/new?date=${date}&room=${r.id}`} className="text-sm font-semibold text-[#3d5c40] underline underline-offset-2">Free, book</Link>
               )}
             </li>
           );
@@ -220,15 +220,15 @@ function LockForm({ rooms, start, onDone }: { rooms: AdminRoom[]; start: string;
       }}
       className="space-y-4"
     >
-      <h2 className="text-3xl">Lock a room</h2>
-      <p className="text-sm text-slate">Customers will not be able to book a locked room for these dates and times. The times start at midnight as an editable initial value only — set the exact lock window.</p>
-      {error && <p role="alert" className="rounded-xl bg-rust-soft px-3 py-2 text-sm text-rust">{error}</p>}
+      <h2 className="text-xl">Lock a room</h2>
+      <p className="text-sm text-[#5f6459]">Customers will not be able to book a locked room for these dates and times. The times start at midnight as an editable initial value only — set the exact lock window.</p>
+      {error && <p role="alert" className="rounded-lg border border-[#d8a99d] bg-[#f7e9e4] px-3 py-2 text-sm text-[#8f3d31]">{error}</p>}
       <fieldset>
         <legend className={lbl}>Rooms</legend>
         <div className="grid grid-cols-2 gap-2">
           {rooms.map((r) => (
-            <label key={r.id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm ${picked.includes(r.id) ? "border-ink bg-white" : "border-line"}`}>
-              <input type="checkbox" className="accent-[#1f2733]" checked={picked.includes(r.id)} onChange={() => setPicked((p) => p.includes(r.id) ? p.filter((x) => x !== r.id) : [...p, r.id])} />
+            <label key={r.id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${picked.includes(r.id) ? "border-[#3d5c40] bg-[#eef0e6] font-semibold" : "border-[#d9d1bf] bg-white"}`}>
+              <input type="checkbox" className="h-5 w-5 accent-[#3d5c40]" checked={picked.includes(r.id)} onChange={() => setPicked((p) => p.includes(r.id) ? p.filter((x) => x !== r.id) : [...p, r.id])} />
               {r.name}
             </label>
           ))}
@@ -257,16 +257,16 @@ function LocksList({ blocks, nameOf, today }: { blocks: Block[]; nameOf: (id: st
   const list = blocks.filter((b) => datePart(b.end) >= today).sort((a, b) => a.start.localeCompare(b.start));
   return (
     <section className="mt-8">
-      <h2 className="mb-3 text-3xl">Locked dates</h2>
+      <h2 className="mb-2.5 text-lg">Locked dates</h2>
       {list.length === 0 ? (
-        <p className="rounded-3xl border border-dashed border-line p-6 text-center text-slate">No manual locks. Confirmed bookings lock rooms automatically.</p>
+        <p className="rounded-lg border border-dashed border-[#b9ae94] bg-[#fffdf7] px-4 py-5 text-sm text-[#5f6459]">No manual locks. Confirmed bookings lock rooms automatically.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="ops-register">
           {list.map((b) => (
-            <li key={b.id} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4">
+            <li key={b.id} className="ops-row flex items-center justify-between gap-3 bg-[#fffdf7] px-4 py-3">
               <div className="min-w-0">
                 <p className="font-medium">{b.reason}</p>
-                <p className="truncate text-sm text-slate">{b.roomIds.map(nameOf).join(", ")}</p>
+                <p className="truncate text-sm text-[#5f6459]">{b.roomIds.map(nameOf).join(", ")}</p>
                 <p className="text-sm">{fmtDT(b.start)} to {fmtDT(b.end)}</p>
               </div>
               <button

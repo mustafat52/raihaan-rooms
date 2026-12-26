@@ -6,7 +6,7 @@ import { login } from "@/app/admin/actions";
 export default function LoginForm() {
   const [state, action, pending] = useActionState(login, undefined);
   return (
-    <form action={action} className="mt-8 rounded-[2rem] border border-white/50 bg-gradient-to-b from-white to-[#fdfbf6] p-6 shadow-raised md:p-7 text-ink">
+    <form action={action} className="mt-5 rounded-lg border border-[#d9d1bf] bg-[#fffdf7] p-5 text-[#22251f]">
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium">Password</span>
         <input
@@ -15,18 +15,18 @@ export default function LoginForm() {
           required
           autoFocus
           autoComplete="current-password"
-          className="w-full rounded-2xl border border-line bg-white px-4 py-3.5 shadow-inner focus:border-gold focus:outline-none focus:ring-4 focus:ring-brass/20 text-base"
+          className="min-h-12 w-full rounded-lg border border-[#c9bfa6] bg-white px-3 py-2.5 text-base focus:border-[#3d5c40] focus:outline-none focus:ring-2 focus:ring-[#3d5c40]/25"
           aria-invalid={!!state?.error}
         />
       </label>
       {state?.error && (
-        <p role="alert" className="mt-3 text-sm text-rust">
+        <p role="alert" className="mt-3 text-sm text-[#8f3d31]">
           {state.error}
         </p>
       )}
       <button
         disabled={pending}
-        className="mt-5 min-h-14 w-full rounded-full bg-ink shadow-raised font-semibold text-white hover:bg-navy-2 disabled:opacity-60"
+        className="mt-4 min-h-12 w-full rounded-lg border border-[#22251f] bg-[#22251f] font-semibold text-white hover:bg-[#34382f] disabled:opacity-60"
       >
         {pending ? "Signing in..." : "Sign in"}
       </button>

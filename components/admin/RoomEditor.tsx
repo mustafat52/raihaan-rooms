@@ -28,7 +28,7 @@ async function shrink(file: File): Promise<File> {
 
 export default function RoomEditor({ room }: { room: AdminRoom }) {
   return (
-    <div className="space-y-10">
+    <div className="space-y-9">
       <Photos room={room} />
       <Details room={room} />
     </div>
@@ -93,27 +93,27 @@ function Photos({ room }: { room: AdminRoom }) {
     <section>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-3xl">Photos</h2>
-          <p className="text-sm text-slate">The first photo is the cover shown on the website. Changes here save straight away.</p>
+          <h2 className="text-lg">Photos</h2>
+          <p className="text-sm text-[#5f6459]">The first photo is the cover shown on the website. Changes here save straight away.</p>
         </div>
         <label className={`${btnDark} cursor-pointer ${progress ? "pointer-events-none opacity-60" : ""}`}>
           <ImagePlus size={18} aria-hidden /> Add photos
           <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" disabled={!!progress} onChange={(e) => add(e.target.files)} />
         </label>
       </div>
-      {progress && <p role="status" className="mb-3 text-sm text-slate">{progress}</p>}
-      {msg && <p role="alert" className="mb-3 rounded-xl bg-rust-soft px-3 py-2 text-sm text-rust">{msg}</p>}
+      {progress && <p role="status" className="mb-3 text-sm text-[#5f6459]">{progress}</p>}
+      {msg && <p role="alert" className="mb-3 rounded-xl bg-rust-soft px-3 py-2 text-sm text-[#8f3d31]">{msg}</p>}
 
       {images.length === 0 ? (
-        <div className={`${card} text-center text-slate`}>No photos yet. Tap “Add photos” to choose some from your phone or computer.</div>
+        <div className={`${card} text-center text-[#5f6459]`}>No photos yet. Tap “Add photos” to choose some from your phone or computer.</div>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {images.map((src, i) => (
-            <li key={src} className="overflow-hidden rounded-2xl border border-line bg-white">
-              <div className="relative aspect-[4/3] bg-sand">
+            <li key={src} className="overflow-hidden rounded-lg border border-[#d9d1bf] bg-[#fffdf7]">
+              <div className="relative aspect-[4/3] bg-[#e9e2d2]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={src} alt={`Photo ${i + 1} of ${images.length}`} loading="lazy" className="h-full w-full object-cover" />
-                {i === 0 && <span className="absolute left-2 top-2 rounded-full bg-brass px-2.5 py-1 text-xs font-semibold text-ink">Cover</span>}
+                {i === 0 && <span className="absolute left-2 top-2 rounded-md bg-[#22251f] px-2 py-1 text-xs font-semibold text-white">Cover</span>}
               </div>
               <div className="flex items-center justify-between p-1">
                 <div className="flex">
@@ -136,7 +136,7 @@ function Photos({ room }: { room: AdminRoom }) {
 function IconBtn({ label, onClick, disabled, danger, children }: { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; children: React.ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}
-      className={`grid h-9 w-9 place-items-center rounded-full hover:bg-sand-2 disabled:opacity-30 sm:h-11 sm:w-11 ${danger ? "text-rust" : "text-ink"}`}>
+      className={`grid h-11 w-11 place-items-center rounded-lg hover:bg-[#faf6ea] disabled:opacity-30 ${danger ? "text-[#8f3d31]" : "text-[#22251f]"}`}>
       {children}
     </button>
   );
@@ -147,7 +147,7 @@ function L({ label, hint, children }: { label: string; hint?: string; children: 
     <label className="block">
       <span className="mb-1 block text-sm font-medium">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-[#5f6459]">{hint}</span>}
     </label>
   );
 }
@@ -193,7 +193,7 @@ function Details({ room }: { room: AdminRoom }) {
 
   return (
     <form onSubmit={save} className="space-y-5">
-      <h2 className="text-3xl">Details</h2>
+      <h2 className="text-lg">Details</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <L label="Room name"><input className={field} value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={60} /></L>
         <L label="Shown on the card as" hint="For example Single Room or 2 BHK + Kitchen."><input className={field} value={f.typeLabel} onChange={(e) => set("typeLabel", e.target.value)} maxLength={60} /></L>
@@ -213,8 +213,8 @@ function Details({ room }: { room: AdminRoom }) {
         <legend className="mb-1 text-sm font-medium">This room has</legend>
         <div className="flex flex-wrap gap-2">
           {([["kitchen", "Kitchen"], ["ac", "Air conditioning"], ["tv", "Television"]] as const).map(([k, label]) => (
-            <label key={k} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-white px-4">
-              <input type="checkbox" className="h-5 w-5 accent-[#12213b]" checked={f[k]} onChange={(e) => set(k, e.target.checked)} /> {label}
+            <label key={k} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#c9bfa6] bg-white px-3">
+              <input type="checkbox" className="h-5 w-5 accent-[#3d5c40]" checked={f[k]} onChange={(e) => set(k, e.target.checked)} /> {label}
             </label>
           ))}
         </div>
@@ -228,13 +228,13 @@ function Details({ room }: { room: AdminRoom }) {
       </L>
 
       <label className="flex min-h-11 cursor-pointer items-center gap-3">
-        <input type="checkbox" className="h-5 w-5 accent-[#3f5e43]" checked={f.active} onChange={(e) => set("active", e.target.checked)} />
-        <span>Show this room on the website <span className="text-slate">(switch off to hide it)</span></span>
+        <input type="checkbox" className="h-5 w-5 accent-[#3d5c40]" checked={f.active} onChange={(e) => set("active", e.target.checked)} />
+        <span>Show this room on the website <span className="text-[#5f6459]">(switch off to hide it)</span></span>
       </label>
 
-      <div className="sticky bottom-20 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white/95 p-3 backdrop-blur md:bottom-4">
+      <div className="sticky bottom-20 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-lg border border-[#b9ae94] bg-[#fffdf7] p-3 md:bottom-4">
         <button className={btnDark} disabled={busy}>{busy ? "Saving…" : "Save details"}</button>
-        {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-palm" : "text-rust"}`}>{msg.text}</p>}
+        {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-[#3d5c40]" : "text-[#8f3d31]"}`}>{msg.text}</p>}
       </div>
     </form>
   );

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, LogIn, LogOut, Sparkles } from "lucide-react";
+import { Check, LogIn, LogOut } from "lucide-react";
 import { setArrival, setDeparture, setRoomCleaning } from "@/app/staff/actions";
 import { nowIST } from "@/lib/time";
 
@@ -12,17 +12,15 @@ import { nowIST } from "@/lib/time";
  */
 
 const buttonBase =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold shadow-card transition duration-150 hover:shadow-raised active:scale-[0.97] disabled:cursor-wait disabled:opacity-60 disabled:hover:shadow-card";
+  "inline-flex min-h-12 min-w-32 items-center justify-center gap-2 rounded-lg border px-5 text-[15px] font-semibold transition duration-150 active:bg-[#171a15] disabled:cursor-wait disabled:opacity-60";
 
 function DonePill({ label }: { label: string }) {
   return (
     <span
       role="status"
-      className="inline-flex min-h-12 items-center gap-2 rounded-full bg-palm-soft px-5 text-[15px] font-semibold text-palm ring-1 ring-palm/30"
+      className="ops-status min-h-12 rounded-lg border border-[#b9c4b2] bg-[#eef0e6] px-4 text-[15px] text-[#3d5c40]"
     >
-      <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-palm text-white">
-        <Check size={13} strokeWidth={3} aria-hidden />
-      </span>
+      <Check size={17} strokeWidth={2.6} aria-hidden />
       {label}
     </span>
   );
@@ -62,13 +60,13 @@ export function QuickStayButton({
         type="button"
         disabled={busy}
         onClick={act}
-        className={`${buttonBase} text-white ${kind === "arrival" ? "bg-palm hover:bg-[#35503a]" : "bg-ink hover:bg-navy-2"}`}
+        className={`${buttonBase} border-[#22251f] bg-[#22251f] text-white hover:bg-[#34382f]`}
       >
         {kind === "arrival" ? <LogIn size={18} aria-hidden /> : <LogOut size={18} aria-hidden />}
         {busy ? "Saving..." : kind === "arrival" ? "Arrived" : "Left"}
       </button>
       {error && (
-        <span role="alert" className="max-w-52 rounded-xl bg-rust-soft px-3 py-2 text-right text-xs font-medium leading-snug text-rust">
+        <span role="alert" className="max-w-52 rounded-lg border border-[#d8a99d] bg-[#f7e9e4] px-3 py-2 text-right text-xs font-medium leading-snug text-[#8f3d31]">
           {error}
         </span>
       )}
@@ -96,9 +94,9 @@ export function QuickCleanButton({ roomId, afterBookingId }: { roomId: string; a
           }
         })
       }
-      className={`${buttonBase} bg-brass text-ink ring-1 ring-gold/30 hover:bg-[#c99334]`}
+      className={`${buttonBase} border-[#7c5a12] bg-[#7c5a12] text-white hover:bg-[#684c0f]`}
     >
-      <Sparkles size={18} aria-hidden /> {busy ? "Saving..." : "Cleaned"}
+      <Check size={18} aria-hidden /> {busy ? "Saving..." : "Cleaned"}
     </button>
   );
 }

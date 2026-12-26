@@ -10,7 +10,7 @@ export default async function AdminAppLayout({ children }: { children: React.Rea
   return (
     <AdminShell>
       {demo && (
-        <p role="alert" className="mb-4 rounded-2xl bg-rust-soft px-4 py-3 text-sm text-rust">
+        <p role="alert" className="mb-4 rounded-lg border border-[#d8a99d] bg-[#f7e9e4] px-4 py-3 text-sm text-[#8f3d31]">
           Your database is not connected yet, so changes will be lost when the site updates. Add the Supabase
           settings in your hosting dashboard.
         </p>

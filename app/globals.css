@@ -226,3 +226,179 @@
     transform: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Operations panels (admin + staff)                                   */
+/* A front-desk register, deliberately unlike the public website:     */
+/* warm paper, hairline rules, compact rows, status by dot + words.   */
+/* Scoped under .ops so the public luxury design is untouched.        */
+/* ------------------------------------------------------------------ */
+@layer components {
+  .ops {
+    --ops-paper: #f3efe5;
+    --ops-surface: #fffdf7;
+    --ops-ink: #22251f;
+    --ops-muted: #5f6459;
+    --ops-line: #d9d1bf;
+    --ops-line-strong: #b9ae94;
+    --ops-green: #3d5c40;
+    --ops-rust: #8f3d31;
+    --ops-amber: #7c5a12;
+    background: var(--ops-paper);
+    color: var(--ops-ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .ops h1,
+  .ops h2,
+  .ops h3,
+  .ops .font-display {
+    font-family: var(--font-sans);
+    font-weight: 650;
+    letter-spacing: -0.018em;
+    line-height: 1.18;
+    text-wrap: pretty;
+  }
+  /* The one serif touch left in the panels: the property's own name. */
+  .ops .property-name {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+  .ops .app-bg,
+  .ops .navy-panel {
+    background: var(--ops-paper);
+    color: var(--ops-ink);
+  }
+  .ops [class*="bg-gradient"] {
+    background-image: none !important;
+  }
+  .ops [class*="shadow-"] {
+    box-shadow: none !important;
+  }
+  .ops [class*="backdrop-blur"] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .ops .arch,
+  .ops .arch-sm {
+    border-radius: 8px !important;
+  }
+  .ops [class*="rounded-3xl"],
+  .ops [class*="rounded-2xl"],
+  .ops [class*="rounded-xl"],
+  .ops [class*="rounded-["] {
+    border-radius: 8px !important;
+  }
+  .ops button[class*="rounded-full"],
+  .ops a[class*="rounded-full"],
+  .ops label[class*="rounded-full"],
+  .ops input[class*="rounded-full"] {
+    border-radius: 8px !important;
+  }
+  .ops :focus-visible {
+    outline: 2px solid var(--ops-green);
+    outline-offset: 2px;
+  }
+  .ops input,
+  .ops select,
+  .ops textarea {
+    font-variant-numeric: tabular-nums;
+  }
+  .ops .ops-register {
+    border: 1px solid var(--ops-line);
+    border-radius: 8px;
+    background: var(--ops-surface);
+    overflow: hidden;
+  }
+  .ops .ops-register > * + * {
+    border-top: 1px solid var(--ops-line);
+  }
+  .ops .ops-row {
+    transition: background-color 120ms ease;
+  }
+  .ops .ops-row:hover {
+    background: #faf6ea;
+  }
+  .ops .ops-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.925rem;
+  }
+  .ops .ops-table th {
+    padding: 0.55rem 0.85rem;
+    border-bottom: 1px solid var(--ops-line-strong);
+    color: var(--ops-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .ops .ops-table td {
+    padding: 0.7rem 0.85rem;
+    border-bottom: 1px solid var(--ops-line);
+    vertical-align: top;
+  }
+  .ops .ops-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .ops .ops-table tbody tr:hover {
+    background: #faf6ea;
+  }
+  .ops .ops-money {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .ops .ops-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid var(--ops-line);
+    border-radius: 8px;
+    background: var(--ops-surface);
+    padding: 0.6rem;
+  }
+  .ops .ops-filter {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.45rem;
+    border: 1px solid var(--ops-line);
+    border-radius: 7px;
+    background: #fff;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 550;
+    color: var(--ops-ink);
+  }
+  .ops .ops-filter:hover {
+    border-color: var(--ops-line-strong);
+    background: #faf6ea;
+  }
+  .ops .ops-filter[aria-selected="true"],
+  .ops .ops-filter[aria-pressed="true"] {
+    border-color: var(--ops-ink);
+    background: var(--ops-ink);
+    color: #fff;
+  }
+  .ops .ops-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ops .ops-status::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: currentColor;
+    flex: none;
+  }
+}

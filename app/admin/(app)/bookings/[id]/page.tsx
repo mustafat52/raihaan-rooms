@@ -24,7 +24,7 @@ export default async function EditBooking({ params }: { params: Promise<{ id: st
   ]);
   const stay = booking.status === "confirmed" ? await db.get<Stay>("stays", id) : null;
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-4xl">
       <PageTitle title={booking.name} />
       <BookingEditor key={booking.updatedAt} rooms={rooms} bookings={bookings} blocks={blocks} rules={rules} booking={booking} payments={payments} today={todayIST()} />
       {booking.status === "confirmed" && <StayRecord stay={stay} />}

@@ -43,49 +43,35 @@ export default function InstallCard({ storageKey = "admin-install-dismissed" }: 
   }
 
   return (
-    <div className="navy-panel relative mb-6 overflow-hidden rounded-3xl p-5 shadow-raised ring-1 ring-inset ring-brass/25 sm:p-6">
-      {/* Faint arch outline drifting off the corner, echoing the mark. */}
-      <span
-        className="arch pointer-events-none absolute -right-10 -top-14 h-44 w-32 border border-brass/15"
-        aria-hidden
-      />
-      <span
-        className="arch pointer-events-none absolute -right-4 -top-8 h-44 w-32 border border-white/[0.06]"
-        aria-hidden
-      />
+    <div className="relative mb-5 rounded-lg border border-[#d9d1bf] bg-[#fffdf7] px-4 py-3.5">
       <button
         onClick={dismiss}
         aria-label="Dismiss"
-        className="pressable absolute right-2 top-2 z-10 grid h-11 w-11 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-brass"
+        className="absolute right-1 top-1 grid h-11 w-11 place-items-center rounded-lg text-[#5f6459] hover:bg-[#faf6ea] hover:text-[#22251f]"
       >
         <X size={18} aria-hidden />
       </button>
-      <div className="relative">
-        <span
-          className="mb-3 block h-[3px] w-11 rounded-full bg-gradient-to-r from-brass to-gold"
-          aria-hidden
-        />
-        <p className="pr-10 font-display text-2xl">Keep this app on your phone</p>
-        {ios ? (
-          <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-white/75">
-            Tap the Share button in Safari, then choose{" "}
-            <b className="font-semibold text-white">Add to Home Screen</b>. It opens like any other app.
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pr-10">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">Keep this on your phone</p>
+          <p className="mt-0.5 text-sm leading-relaxed text-[#5f6459]">
+            {ios ? (
+              <>Tap Share in Safari, then <b className="font-semibold text-[#22251f]">Add to Home Screen</b>.</>
+            ) : (
+              "Add it to the home screen to open the front desk in one tap."
+            )}
           </p>
-        ) : (
-          <>
-            <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-white/75">
-              Add it to your home screen to open it in one tap, full screen.
-            </p>
-            <button
-              onClick={async () => {
-                await evt?.prompt();
-                setHidden(true);
-              }}
-              className="pressable mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-brass bg-gradient-to-b from-white/25 to-transparent px-5 text-sm font-semibold text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_10px_24px_-10px_rgb(217_164_65/0.8)] ring-1 ring-inset ring-white/20 hover:brightness-105 focus-visible:outline-brass"
-            >
-              <Download size={16} aria-hidden /> Install app
-            </button>
-          </>
+        </div>
+        {!ios && (
+          <button
+            onClick={async () => {
+              await evt?.prompt();
+              setHidden(true);
+            }}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#22251f] bg-[#22251f] px-4 text-sm font-semibold text-white hover:bg-[#34382f]"
+          >
+            <Download size={16} aria-hidden /> Install
+          </button>
         )}
       </div>
     </div>

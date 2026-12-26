@@ -17,7 +17,7 @@ export default async function NewBooking({ searchParams }: { searchParams: Promi
     getRules(),
   ]);
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-4xl">
       <PageTitle title="New booking" />
       <BookingEditor
         rooms={rooms}

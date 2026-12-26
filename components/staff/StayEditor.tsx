@@ -8,9 +8,9 @@ import { shrinkImage } from "@/lib/shrink-image";
 import { fmtDT, nowIST } from "@/lib/time";
 import type { Guest, Stay } from "@/lib/types";
 
-const field = "w-full rounded-xl border border-line bg-white px-3.5 py-3 text-base";
-const btnDark = "inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-ink px-6 font-semibold text-white disabled:opacity-50";
-const btnLight = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-medium disabled:opacity-50";
+const field = "min-h-12 w-full rounded-lg border border-[#c9bfa6] bg-white px-3 py-2.5 text-base focus:border-[#3d5c40] focus:outline-none focus:ring-2 focus:ring-[#3d5c40]/25";
+const btnDark = "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#22251f] bg-[#22251f] px-5 font-semibold text-white hover:bg-[#34382f] disabled:opacity-50";
+const btnLight = "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#c9bfa6] bg-white px-4 text-sm font-semibold hover:bg-[#faf6ea] disabled:opacity-50";
 
 type Draft = { key: string; id?: string; name: string; its: string; idType: string };
 const toDraft = (g: Guest): Draft => ({ key: g.id, id: g.id, name: g.name, its: g.its, idType: g.idType });
@@ -36,11 +36,11 @@ export default function StayEditor({ bookingId, bookerName, bookerIts, expectedG
   const idPhotoCount = stay.guests.filter((g) => g.idPhotos.length > 0).length;
 
   return (
-    <div className="mt-8 space-y-8">
-      {error && <p role="alert" className="rounded-xl bg-rust-soft px-4 py-3 text-rust">{error}</p>}
+    <div className="mt-7 space-y-8">
+      {error && <p role="alert" className="rounded-lg border border-[#d8a99d] bg-[#f7e9e4] px-4 py-3 text-[#8f3d31]">{error}</p>}
 
       <section aria-labelledby="times">
-        <h2 id="times" className="mb-3 text-2xl">Arrival and departure</h2>
+        <h2 id="times" className="mb-2.5 text-lg">Arrival and departure</h2>
         <div className="space-y-3">
           <TimeStep label="Arrived" icon={<LogIn size={20} aria-hidden />} actionLabel="Guests have arrived" value={stay.arrivedAt} busy={busy}
             onSet={(at) => run(() => setArrival(bookingId, at))} onClear={() => run(() => setArrival(bookingId, null))} />
@@ -52,10 +52,10 @@ export default function StayEditor({ bookingId, bookerName, bookerIts, expectedG
 
       <section aria-labelledby="guests">
         <div className="mb-1 flex items-end justify-between gap-3">
-          <h2 id="guests" className="text-2xl">Guests</h2>
-          <p className="text-sm text-slate">{stay.guests.length} of {expectedGuests} recorded · {idPhotoCount} with ID photo</p>
+          <h2 id="guests" className="text-lg">Guests</h2>
+          <p className="text-sm text-[#5f6459]">{stay.guests.length} of {expectedGuests} recorded · {idPhotoCount} with ID photo</p>
         </div>
-        <p className="mb-3 text-sm text-slate">Name and 8-digit ITS number for everyone staying, and a photo of an ID proof. Photos are private to the owner and staff.</p>
+        <p className="mb-3 text-sm text-[#5f6459]">Name and 8-digit ITS number for everyone staying, and a photo of an ID proof. Photos are private to the owner and staff.</p>
         <div className="space-y-3">
           {stay.guests.map((g) => (
             <GuestCard key={g.id} bookingId={bookingId} guest={g} apply={apply} setError={setError} />
@@ -84,19 +84,19 @@ function TimeStep({ label, icon, actionLabel, value, busy, disabledReason, onSet
   const [at, setAt] = useState("");
   if (value && !custom) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-2xl bg-palm-soft p-4 text-palm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#b9c4b2] bg-[#eef0e6] p-4 text-[#3d5c40]">
         <p className="flex items-center gap-2 font-medium">{icon} {label} {fmtDT(value)}</p>
         <div className="flex shrink-0 gap-1">
-          <button type="button" className="min-h-11 rounded-full px-3 text-sm underline" onClick={() => { setAt(value); setCustom(true); }}>Change</button>
-          <button type="button" aria-label={`Undo ${label.toLowerCase()}`} disabled={busy} className="grid h-11 w-11 place-items-center rounded-full hover:bg-white/60" onClick={() => { if (window.confirm(`Remove the ${label.toLowerCase()} time?`)) onClear(); }}><Undo2 size={18} /></button>
+          <button type="button" className="min-h-11 rounded-lg px-3 text-sm font-semibold underline underline-offset-4" onClick={() => { setAt(value); setCustom(true); }}>Change</button>
+          <button type="button" aria-label={`Undo ${label.toLowerCase()}`} disabled={busy} className="grid h-11 w-11 place-items-center rounded-lg hover:bg-white/70" onClick={() => { if (window.confirm(`Remove the ${label.toLowerCase()} time?`)) onClear(); }}><Undo2 size={18} /></button>
         </div>
       </div>
     );
   }
   return (
-    <div className="rounded-2xl border border-line bg-white p-4">
+    <div className="rounded-lg border border-[#d9d1bf] bg-[#fffdf7] p-4">
       {disabledReason ? (
-        <p className="text-slate">{label}: {disabledReason}</p>
+        <p className="text-[#5f6459]">{label}: {disabledReason}</p>
       ) : (
         <>
           {!custom && (
@@ -112,7 +112,7 @@ function TimeStep({ label, icon, actionLabel, value, busy, disabledReason, onSet
               </div>
             </div>
           ) : (
-            <button type="button" className="mt-2 min-h-11 w-full text-sm text-slate underline" onClick={() => { setAt(nowIST().dt); setCustom(true); }}>It was at a different time</button>
+            <button type="button" className="mt-2 min-h-11 w-full text-sm text-[#5f6459] underline" onClick={() => { setAt(nowIST().dt); setCustom(true); }}>It was at a different time</button>
           )}
         </>
       )}
@@ -151,7 +151,7 @@ function GuestCard({ bookingId, guest, draft, apply, onCancel, setError }: {
   }
 
   return (
-    <div className={`rounded-2xl border bg-white p-4 ${guest ? "border-line" : "border-brass"}`}>
+    <div className={`rounded-lg border bg-[#fffdf7] p-4 ${guest ? "border-[#d9d1bf]" : "border-[#b9ae94]"}`}>
       <div className="space-y-3">
         <label className="block"><span className="mb-1 block text-sm font-medium">Full name</span>
           <input className={field} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="off" maxLength={80} /></label>
@@ -159,7 +159,7 @@ function GuestCard({ bookingId, guest, draft, apply, onCancel, setError }: {
           <label className="block"><span className="mb-1 block text-sm font-medium">ITS number</span>
             <input className={field} value={f.its} inputMode="numeric" maxLength={8} placeholder="8 digits" aria-invalid={itsBad}
               onChange={(e) => setF({ ...f, its: e.target.value.replace(/\D/g, "").slice(0, 8) })} />
-            {itsBad && <span className="mt-1 block text-xs text-rust">ITS has 8 digits.</span>}
+            {itsBad && <span className="mt-1 block text-xs text-[#8f3d31]">ITS has 8 digits.</span>}
           </label>
           <label className="block"><span className="mb-1 block text-sm font-medium">ID proof</span>
             <select className={field} value={f.idType} onChange={(e) => setF({ ...f, idType: e.target.value })}>
@@ -179,16 +179,16 @@ function GuestCard({ bookingId, guest, draft, apply, onCancel, setError }: {
 
       {guest ? (
         <div className="mt-4">
-          <p className="mb-2 text-sm font-medium">ID photo {guest.idPhotos.length === 0 && <span className="font-normal text-rust">· not added yet</span>}</p>
+          <p className="mb-2 text-sm font-medium">ID photo {guest.idPhotos.length === 0 && <span className="font-normal text-[#8f3d31]">· not added yet</span>}</p>
           {guest.idPhotos.length > 0 && (
             <ul className="mb-3 flex flex-wrap gap-2">
               {guest.idPhotos.map((k) => (
                 <li key={k} className="relative">
                   <a href={`/staff/id/${k}`} target="_blank" rel="noopener noreferrer" aria-label="Open ID photo">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/staff/id/${k}`} alt="ID proof" className="h-24 w-32 rounded-xl border border-line object-cover" />
+                    <img src={`/staff/id/${k}`} alt="ID proof" className="h-24 w-32 rounded-lg border border-[#d9d1bf] object-cover" />
                   </a>
-                  <button type="button" aria-label="Delete this photo" className="absolute -right-2 -top-2 grid h-9 w-9 place-items-center rounded-full bg-white text-rust shadow ring-1 ring-line"
+                  <button type="button" aria-label="Delete this photo" className="absolute -right-2 -top-2 grid h-11 w-11 place-items-center rounded-lg border border-[#d9d1bf] bg-white text-[#8f3d31]"
                     onClick={() => { if (window.confirm("Delete this ID photo?")) go(async () => void apply(await removeIdPhoto(bookingId, guest.id, k))); }}>
                     <Trash2 size={16} />
                   </button>
@@ -204,11 +204,11 @@ function GuestCard({ bookingId, guest, draft, apply, onCancel, setError }: {
               <input ref={pick} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(e) => upload(e.target.files)} aria-label="Choose ID photos" />
             </div>
           )}
-          {uploading && <p role="status" className="mt-2 text-sm text-slate">Uploading photo…</p>}
-          <button type="button" className="mt-3 min-h-11 text-sm text-rust underline" onClick={remove}>Remove this guest</button>
+          {uploading && <p role="status" className="mt-2 text-sm text-[#5f6459]">Uploading photo…</p>}
+          <button type="button" className="mt-3 min-h-11 text-sm text-[#8f3d31] underline" onClick={remove}>Remove this guest</button>
         </div>
       ) : (
-        <p className="mt-3 text-sm text-slate">Save the guest first, then you can add their ID photo.</p>
+        <p className="mt-3 text-sm text-[#5f6459]">Save the guest first, then you can add their ID photo.</p>
       )}
     </div>
   );
@@ -218,7 +218,7 @@ function NoteBox({ note, onSave, busy }: { note: string; onSave: (n: string) => 
   const [v, setV] = useState(note);
   return (
     <section aria-labelledby="note">
-      <h2 id="note" className="mb-2 text-2xl">Note for the owner</h2>
+      <h2 id="note" className="mb-2 text-lg">Note for the owner</h2>
       <textarea className={field} rows={3} maxLength={500} value={v} onChange={(e) => setV(e.target.value)} placeholder="For example: one extra mattress given, key deposit taken." />
       {v !== note && <button type="button" disabled={busy} className={`${btnDark} mt-2`} onClick={() => onSave(v)}>Save note</button>}
     </section>

@@ -11,7 +11,7 @@ export default async function ExpensesPage() {
   return (
     <div>
       <PageTitle title="Expenses" />
-      <p className="-mt-4 mb-6 max-w-2xl text-slate">Repairs, housekeeping, utilities and supplies — for one room or the whole property.</p>
+      <p className="-mt-3 mb-5 max-w-2xl text-sm text-[#5f6459]">Repairs, housekeeping, utilities and supplies — for one room or the whole property.</p>
       <ExpensesManager expenses={expenses} rooms={rooms.map((r) => ({ id: r.id, name: r.name }))} today={todayIST()} />
     </div>
   );

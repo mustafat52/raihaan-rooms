@@ -1,17 +1,12 @@
 import Link from "next/link";
-import { BedDouble, CalendarDays, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import type { Booking } from "@/lib/types";
 import { datePart, diffDays, fmtDate, fmtTime, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
 import { replyText, waLink } from "@/lib/admin-utils";
 import { StatusBadge } from "./Bits";
 
-const ACCENT = {
-  pending: "bg-brass",
-  confirmed: "bg-palm",
-  cancelled: "bg-line",
-} as const;
-
+/** One line in the booking register: room, guest, exact times, status. */
 export default function BookingRow({
   booking: b,
   roomNames,
@@ -24,32 +19,22 @@ export default function BookingRow({
   received?: number;
 }) {
   const nights = Math.max(1, diffDays(datePart(b.start), datePart(b.end)));
+  const guests = b.adults + b.children;
   return (
-    <div className="flex items-stretch gap-2">
-      <Link
-        href={`/admin/bookings/${b.id}`}
-        className="relative min-w-0 flex-1 overflow-hidden rounded-3xl border border-line bg-gradient-to-b from-white to-[#fdfbf7] p-4 pl-5 shadow-card transition hover:-translate-y-0.5 hover:shadow-raised active:translate-y-0 active:scale-[0.99]"
-      >
-        <span className={`absolute inset-y-0 left-0 w-1.5 ${ACCENT[b.status]}`} aria-hidden />
-        <div className="flex items-start justify-between gap-3">
-          <p className="truncate font-semibold tracking-tight">{b.name}</p>
-          <StatusBadge status={b.status} />
-        </div>
-        <p className="mt-1 flex items-center gap-1.5 truncate text-sm text-slate">
-          <BedDouble size={15} className="shrink-0 text-gold" aria-hidden />
-          <span className="truncate">{roomNames.length ? roomNames.join(", ") : "Room to be allotted"}</span>
-        </p>
-        <p className="mt-2.5 flex items-center gap-1.5 text-sm">
-          <CalendarDays size={15} className="shrink-0 text-slate" aria-hidden />
-          <span className="truncate">
-            {fmtDate(datePart(b.start), "day")}, {fmtTime(timePart(b.start))} to {fmtDate(datePart(b.end), "day")}
-            <span className="text-slate">
-              {" "}
-              · {nights} night{nights === 1 ? "" : "s"}
-            </span>
+    <div className="ops-row flex items-stretch bg-[#fffdf7]">
+      <Link href={`/admin/bookings/${b.id}`} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[9.5rem_minmax(0,1fr)_auto]">
+        <span className="order-2 col-span-2 truncate text-sm font-semibold text-[#34382f] sm:order-none sm:col-span-1">
+          {roomNames.length ? roomNames.join(", ") : "Room to allot"}
+        </span>
+        <span className="order-1 min-w-0 sm:order-none">
+          <span className="block truncate font-semibold">{b.name}</span>
+          <span className="mt-0.5 block truncate text-sm text-[#5f6459]">
+            {fmtDate(datePart(b.start), "day")} {fmtTime(timePart(b.start))} → {fmtDate(datePart(b.end), "day")} {fmtTime(timePart(b.end))}
+            {" · "}{nights} night{nights === 1 ? "" : "s"} · {guests} guest{guests === 1 ? "" : "s"}
+            <span className="text-[#7c5a12]"> · {fatemiLabel(datePart(b.start))}</span>
           </span>
-        </p>
-        <p className="mt-0.5 pl-[1.375rem] text-xs text-gold">{fatemiLabel(datePart(b.start))}</p>
+        </span>
+        <StatusBadge status={b.status} />
       </Link>
       {reply && b.phone && (
         <a
@@ -57,9 +42,9 @@ export default function BookingRow({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Reply to ${b.name} on WhatsApp`}
-          className="grid w-14 shrink-0 place-items-center rounded-3xl bg-gradient-to-b from-[#4a6f50] to-palm text-white shadow-card transition hover:-translate-y-0.5 hover:shadow-raised active:translate-y-0 active:scale-[0.97]"
+          className="flex w-12 shrink-0 items-center justify-center border-l border-[#e3dbc8] text-[#3d5c40] hover:bg-[#eef0e6]"
         >
-          <MessageCircle size={22} aria-hidden />
+          <MessageCircle size={20} aria-hidden />
         </a>
       )}
     </div>
