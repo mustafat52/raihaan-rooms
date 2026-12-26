@@ -8,7 +8,6 @@ import type { Block, Booking, BookingStatus, Payment, RateRule } from "@/lib/typ
 import { deleteBooking, saveBooking } from "@/app/admin/actions";
 import { findConflicts } from "@/lib/availability";
 import { quote } from "@/lib/pricing";
-import { ADMIN } from "@/lib/admin-config";
 import { addDays, datePart, fmtDT, fmtTime, joinDT, money, timePart } from "@/lib/time";
 import { receivedFor } from "@/lib/payments";
 import Link from "next/link";
@@ -53,9 +52,9 @@ export default function BookingEditor({
   const [its, setIts] = useState(booking?.its ?? "");
   const [city, setCity] = useState(booking?.city ?? "");
   const [inDate, setInDate] = useState(booking ? datePart(booking.start) : prefill?.date ?? today);
-  const [inTime, setInTime] = useState(booking ? timePart(booking.start) : ADMIN.checkInTime);
+  const [inTime, setInTime] = useState(booking ? timePart(booking.start) : "");
   const [outDate, setOutDate] = useState(booking ? datePart(booking.end) : addDays(prefill?.date ?? today, 1));
-  const [outTime, setOutTime] = useState(booking ? timePart(booking.end) : ADMIN.checkOutTime);
+  const [outTime, setOutTime] = useState(booking ? timePart(booking.end) : "");
   const [adults, setAdults] = useState(booking?.adults ?? 1);
   const [children, setChildren] = useState(booking?.children ?? 0);
   const [advance, setAdvance] = useState(booking?.advance ?? 0);
@@ -69,8 +68,10 @@ export default function BookingEditor({
   );
   const touched = useRef(new Set<string>(booking ? booking.rooms.map((r) => r.roomId) : []));
 
-  const start = inDate ? joinDT(inDate, inTime || ADMIN.checkInTime) : "";
-  const end = outDate ? joinDT(outDate, outTime || ADMIN.checkOutTime) : "";
+  // No standard times: a new booking starts with blank times and the exact
+  // arrival/departure must be entered. Existing bookings keep stored times.
+  const start = inDate && inTime ? joinDT(inDate, inTime) : "";
+  const end = outDate && outTime ? joinDT(outDate, outTime) : "";
   const validRange = !!start && !!end && end > start;
 
   const info = useMemo(() => {
@@ -99,6 +100,11 @@ export default function BookingEditor({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (!start || !end) {
+      setError("Enter the exact check-in and check-out times. They can be at any time — there is no fixed check-in or checkout time.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     startSave(async () => {
       const r = await saveBooking({
         id: booking?.id,
@@ -190,7 +196,7 @@ export default function BookingEditor({
 
       <section className={`${sec} space-y-4`}>
         <h2 className="text-2xl">Dates</h2>
-        <p className="-mt-2 text-sm text-slate">Standard check-in is 1:00 PM and checkout 11:00 AM, leaving 2 hours for housekeeping between guests.</p>
+        <p className="-mt-2 text-sm text-slate">Check-in and checkout can be at any time — enter the guest’s exact times. Consecutive confirmed bookings on the same room need a 2-hour housekeeping gap between them.</p>
         <div className="grid grid-cols-[minmax(0,1fr)_8.25rem] gap-3">
           <div>
             <label className={lbl} htmlFor="d-in">Check-in</label>
@@ -215,6 +221,7 @@ export default function BookingEditor({
             <input id="t-out" type="time" className={field} value={outTime} onChange={(e) => setOutTime(e.target.value)} required />
           </div>
         </div>
+        {(!inTime || !outTime) && <p className="text-sm text-slate">Enter both exact times to see which rooms are free.</p>}
         {start && end && !validRange && <p className="text-sm text-rust">Check-out must be after check-in.</p>}
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -231,7 +238,7 @@ export default function BookingEditor({
       <section className={sec}>
         <h2 className="text-2xl">Rooms</h2>
         <p className="mb-3 text-sm text-slate">
-          {validRange ? "Rooms already taken for these dates are marked." : "Choose the dates first to see which rooms are free."}
+          {validRange ? "Rooms already taken for these dates and times are marked." : "Choose the dates and exact times first to see which rooms are free."}
         </p>
         <ul className="space-y-2">
           {rooms.map((r) => {

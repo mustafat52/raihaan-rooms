@@ -8,7 +8,6 @@ import type { Block, Booking } from "@/lib/types";
 import { deleteBlock, saveBlock } from "@/app/admin/actions";
 import { dayStatus } from "@/lib/availability";
 import { fatemiLabel, fatemiSpan, festivalOn, toFatemi } from "@/lib/fatemi";
-import { ADMIN } from "@/lib/admin-config";
 import { addDays, datePart, fmtDate, fmtDT, joinDT, monthDates, monthLabel, shiftMonth, weekdayOf } from "@/lib/time";
 import { btnDark, btnLight, field } from "./Bits";
 
@@ -200,9 +199,9 @@ function DayDetail({
 function LockForm({ rooms, start, onDone }: { rooms: AdminRoom[]; start: string; onDone: () => void }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [from, setFrom] = useState(start);
-  const [fromT, setFromT] = useState(ADMIN.checkInTime);
+  const [fromT, setFromT] = useState("00:00");
   const [to, setTo] = useState(addDays(start, 1));
-  const [toT, setToT] = useState(ADMIN.checkOutTime);
+  const [toT, setToT] = useState("00:00");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, go] = useTransition();
@@ -222,7 +221,7 @@ function LockForm({ rooms, start, onDone }: { rooms: AdminRoom[]; start: string;
       className="space-y-4"
     >
       <h2 className="text-3xl">Lock a room</h2>
-      <p className="text-sm text-slate">Customers will not be able to book a locked room for these dates.</p>
+      <p className="text-sm text-slate">Customers will not be able to book a locked room for these dates and times. The times start at midnight as an editable initial value only — set the exact lock window.</p>
       {error && <p role="alert" className="rounded-xl bg-rust-soft px-3 py-2 text-sm text-rust">{error}</p>}
       <fieldset>
         <legend className={lbl}>Rooms</legend>

@@ -4,8 +4,8 @@ import type { Room } from "./rooms";
 import type { RateRule } from "./types";
 import { addDays, datePart, todayIST } from "./time";
 
-/** Only what visitors may see: which rooms are taken and when. No names, phones or notes. */
-export type Busy = { roomId: string; start: string; end: string; kind: "booking" | "block" };
+export type { Busy } from "./public-pricing";
+import type { Busy } from "./public-pricing";
 
 async function loadPublicData(): Promise<{ rooms: Room[]; rules: RateRule[]; busy: Busy[] }> {
   const today = todayIST();

@@ -67,8 +67,8 @@ export default function BudgetFab() {
   const nights = nightsBetween(b.checkIn, b.checkOut);
   const ready = !!data && nights >= 1 && amount > 0;
   const inputs = useMemo(
-    () => (ready && data ? { ...data, checkIn: b.checkIn, checkOut: b.checkOut, guests, budget: amount, mode } : null),
-    [ready, data, b.checkIn, b.checkOut, guests, amount, mode],
+    () => (ready && data ? { ...data, checkIn: b.checkIn, checkOut: b.checkOut, arrival: b.arrival, departure: b.departure, guests, budget: amount, mode } : null),
+    [ready, data, b.checkIn, b.checkOut, b.arrival, b.departure, guests, amount, mode],
   );
   const plan = useMemo(() => (inputs ? planBudget(inputs) : null), [inputs]);
   const tips = useMemo(() => (inputs && plan && plan.fits.length === 0 ? nearbyDates(inputs) : []), [inputs, plan]);
@@ -110,7 +110,7 @@ export default function BudgetFab() {
             <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 md:px-7 md:pt-6">
               <div>
                 <h2 id="budget-h" className="text-3xl">Plan by budget</h2>
-                <p className="mt-1 text-sm text-slate">Enter your dates and budget. We show the free rooms that fit.</p>
+                <p className="mt-1 text-sm text-slate">Enter your dates, times and budget. We show the rooms that fit.</p>
               </div>
               <button ref={closeRef} type="button" onClick={close} aria-label="Close" className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-sand">
                 <X size={22} aria-hidden />
@@ -129,6 +129,16 @@ export default function BudgetFab() {
                   <DateField label="Check-out" value={b.checkOut} min={b.checkIn || today} rangeFrom={b.checkIn} onChange={b.setCheckOut} className={input} />
                   <span className="mt-1 block h-4 text-xs text-gold">{hijriLabel(b.checkOut)}</span>
                 </div>
+                <label className="block">
+                  <span className={lbl}>Arrival time</span>
+                  <input type="time" aria-label="Arrival time" value={b.arrival} onChange={(e) => b.setArrival(e.target.value)} className={input} />
+                  <span className="mt-1 block h-4 text-xs text-gold">Any time</span>
+                </label>
+                <label className="block">
+                  <span className={lbl}>Departure time</span>
+                  <input type="time" aria-label="Departure time" value={b.departure} onChange={(e) => b.setDeparture(e.target.value)} className={input} />
+                  <span className="mt-1 block h-4 text-xs text-gold">Any time</span>
+                </label>
                 <label className="block">
                   <span className={lbl}>Adults</span>
                   <select value={b.adults} onChange={(e) => b.setAdults(Number(e.target.value))} className={input}>
@@ -174,7 +184,7 @@ export default function BudgetFab() {
                 {plan && (
                   <div>
                     <p className="text-sm text-slate">
-                      {fmtDate(b.checkIn, "day")} to {fmtDate(b.checkOut, "day")}, {nights} night{nights === 1 ? "" : "s"}, {guests} guest{guests === 1 ? "" : "s"}
+                      {fmtDate(b.checkIn, "day")} to {fmtDate(b.checkOut, "day")}, {nights} night{nights === 1 ? "" : "s"}, {guests} guest{guests === 1 ? "" : "s"}{(!b.arrival || !b.departure) && " · add times for exact availability"}
                     </p>
 
                     {plan.freeCount === 0 && <p className="mt-3 rounded-xl bg-sand px-4 py-3">No room is free for these dates.</p>}

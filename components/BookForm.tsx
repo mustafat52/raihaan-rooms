@@ -7,14 +7,14 @@ import { useBooking } from "@/lib/booking-context";
 import type { Room } from "@/lib/rooms";
 import type { RateRule } from "@/lib/types";
 import type { Busy } from "@/lib/public-data";
-import { roomBusy } from "@/lib/public-pricing";
+import { isTime, roomAvailability } from "@/lib/public-pricing";
 import { stayQuote } from "@/lib/public-pricing";
 import { money } from "@/lib/time";
 import DateField from "./DateField";
 import { hijriLabel, nightsBetween, todayISO } from "@/lib/hijri";
 import { buildMessage, whatsappUrl } from "@/lib/whatsapp";
 
-type Errors = Partial<Record<"name" | "phone" | "dates" | "rooms", string>>;
+type Errors = Partial<Record<"name" | "phone" | "dates" | "times" | "rooms", string>>;
 
 const inputCls = "w-full rounded-2xl border border-line bg-white/90 px-4 py-3.5 text-base shadow-[inset_0_1px_3px_rgb(10_23_41/0.05)] transition placeholder:text-slate/50 hover:border-gold/50 focus:border-gold focus:outline-none focus:ring-4 focus:ring-brass/20";
 
@@ -36,7 +36,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
 
   const rooms = useMemo(() => ROOMS.filter((r) => b.selected.includes(r.id)), [ROOMS, b.selected]);
   const takenIds = useMemo(
-    () => new Set(ROOMS.filter((r) => roomBusy(busy, r.id, b.checkIn, b.checkOut, b.arrival, b.departure)).map((r) => r.id)),
+    () => new Set(ROOMS.filter((r) => roomAvailability(busy, r.id, b.checkIn, b.checkOut, b.arrival, b.departure) === "busy").map((r) => r.id)),
     [ROOMS, busy, b.checkIn, b.checkOut, b.arrival, b.departure],
   );
   const estimates = useMemo(() => {
@@ -59,6 +59,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
       else if ((Number(until.slice(0, 2)) * 60 + Number(until.slice(3)) - Number(from.slice(0, 2)) * 60 - Number(from.slice(3))) > 12 * 60) next.dates = "A daytime visit is up to 12 hours. For longer, choose an overnight stay.";
     } else {
       if (!b.checkIn || !b.checkOut || nights < 1) next.dates = "Choose a check-in date and a later check-out date.";
+      if (!isTime(arrival) || !isTime(departure)) next.times = "Choose your arrival time and check-out time. They can be at any time — there is no fixed check-in or checkout time.";
       if (rooms.length === 0) next.rooms = "Choose at least one room.";
       else if (rooms.some((r) => takenIds.has(r.id))) next.rooms = "A room you chose is not available for these dates and times, including the 2-hour housekeeping gap between guests. Remove it or change your dates/times.";
     }
@@ -155,7 +156,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
         ) : (
           <>
         <h2 id="rooms-h" className="text-4xl">1. Choose your rooms</h2>
-        <p className="mt-2 text-slate">Select one or several. Tap a name to see the room first.</p>
+        <p className="mt-2 text-slate">Select one or several. Tap a name to see the room first.{(!isTime(arrival) || !isTime(departure)) && " Add your arrival and check-out times in step 2 to check exact availability."}</p>
         <ul className="mt-5 divide-y divide-line border-y border-line">
           {ROOMS.map((r) => {
             const on = b.selected.includes(r.id);
@@ -300,18 +301,20 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
             <>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium">
-                  Arrival time <span className="font-normal text-slate">(optional)</span>
+                  Arrival time <span className="font-normal text-slate">(any time)</span>
                 </span>
-                <input type="time" className={inputCls} value={arrival} onChange={(e) => b.setArrival(e.target.value)} />
+                <input type="time" required aria-invalid={!!errors.times} className={inputCls} value={arrival} onChange={(e) => b.setArrival(e.target.value)} />
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium">
-                  Check-out time <span className="font-normal text-slate">(optional)</span>
+                  Check-out time <span className="font-normal text-slate">(any time)</span>
                 </span>
-                <input type="time" className={inputCls} value={departure} onChange={(e) => b.setDeparture(e.target.value)} />
+                <input type="time" required aria-invalid={!!errors.times} className={inputCls} value={departure} onChange={(e) => b.setDeparture(e.target.value)} />
               </label>
             </>
           )}
+
+          {!daytime && errors.times && <p role="alert" className="col-span-2 -mt-3 text-sm text-rust">{errors.times}</p>}
 
           <label className="col-span-2 block">
             <span className="mb-1.5 block text-sm font-medium">
@@ -328,7 +331,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
           <MessageCircle size={20} aria-hidden /> Send request on WhatsApp
         </button>
         <p className="mt-3 text-center text-sm text-slate">
-          Standard check-in is 1:00 PM and checkout 11:00 AM, leaving 2 hours for housekeeping between guests. Sending a request does not hold the room; we confirm with you on WhatsApp first.
+          Check in and out at any time — just tell us your exact arrival and departure times above. We keep a 2-hour housekeeping gap between guests on the same room. Sending a request does not hold the room; we confirm with you on WhatsApp first.
         </p>
       </form>
     </div>

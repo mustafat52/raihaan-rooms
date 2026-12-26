@@ -48,7 +48,7 @@ export default function RoomCard({ room, summary, taken, priority = false }: { r
           </span>
         )}
         {taken && (
-          <span className="glass-dark absolute inset-x-0 top-4 mx-auto w-fit rounded-full border border-white/25 px-4 py-1.5 text-sm font-semibold text-white md:top-[22%]">Unavailable for your dates</span>
+          <span className="glass-dark absolute inset-x-0 top-4 mx-auto w-fit rounded-full border border-white/25 px-4 py-1.5 text-sm font-semibold text-white md:top-[22%]">Unavailable for your dates/times</span>
         )}
       </Link>
 

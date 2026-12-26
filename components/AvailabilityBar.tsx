@@ -28,7 +28,7 @@ export default function AvailabilityBar() {
         e.preventDefault();
         router.push("/rooms");
       }}
-      className={`glass mx-auto grid max-w-5xl gap-1 rounded-[2rem] border border-white/70 p-2 ring-1 ring-brass/25 ${onRooms ? "md:grid-cols-[minmax(0,1fr)_auto_1fr_auto_0.8fr]" : "md:grid-cols-[minmax(0,1fr)_auto_1fr_auto_0.8fr_auto]"} md:items-center md:rounded-full`}
+      className={`glass mx-auto grid max-w-6xl gap-1 rounded-[2rem] border border-white/70 p-2 ring-1 ring-brass/25 ${onRooms ? "md:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.15fr)_auto_0.75fr_auto_0.75fr_auto_0.8fr]" : "md:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.15fr)_auto_0.75fr_auto_0.75fr_auto_0.8fr_auto]"} md:items-center md:rounded-full`}
     >
       <label className={section}>
         <span className={label}>Check-in</span>
@@ -45,6 +45,22 @@ export default function AvailabilityBar() {
           {hijriLabel(b.checkOut)}
           {nights > 0 && `${b.checkOut ? " · " : ""}${nights} night${nights === 1 ? "" : "s"}`}
         </span>
+      </label>
+
+      <span className={divider} aria-hidden />
+
+      <label className={section}>
+        <span className={label}>Arrival time</span>
+        <input type="time" aria-label="Arrival time" value={b.arrival} onChange={(e) => b.setArrival(e.target.value)} className={control} />
+        <span className="block h-4 text-xs text-gold">Any time</span>
+      </label>
+
+      <span className={divider} aria-hidden />
+
+      <label className={section}>
+        <span className={label}>Departure time</span>
+        <input type="time" aria-label="Departure time" value={b.departure} onChange={(e) => b.setDeparture(e.target.value)} className={control} />
+        <span className="block h-4 text-xs text-gold">Any time</span>
       </label>
 
       <span className={divider} aria-hidden />

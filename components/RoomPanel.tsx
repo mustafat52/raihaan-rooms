@@ -5,11 +5,10 @@ import { Check, CircleCheck, CircleX } from "lucide-react";
 import type { Room } from "@/lib/rooms";
 import type { RateRule } from "@/lib/types";
 import type { Busy } from "@/lib/public-data";
-import { ADMIN } from "@/lib/admin-config";
 import { useBooking } from "@/lib/booking-context";
 import DateField from "./DateField";
 import { hijriLabel, nightsBetween, todayISO } from "@/lib/hijri";
-import { nextFreeDate, priceSummary, roomBusy, stayQuote } from "@/lib/public-pricing";
+import { isTime, nextFreeDate, priceSummary, roomAvailability, stayQuote } from "@/lib/public-pricing";
 import { fmtDate, fmtTime, money, todayIST } from "@/lib/time";
 
 const field = "min-h-12 w-full rounded-2xl border-0 bg-white/95 px-3.5 text-base text-ink shadow-inner focus:outline-none focus:ring-4 focus:ring-brass/30";
@@ -20,9 +19,11 @@ export default function RoomPanel({ room, rules, busy }: { room: Room; rules: Ra
   const today = todayISO();
   const hasDates = !!b.checkIn && !!b.checkOut && b.checkOut > b.checkIn;
   const nights = hasDates ? nightsBetween(b.checkIn, b.checkOut) : 0;
-  const inTime = b.arrival || ADMIN.checkInTime;
-  const outTime = b.departure || ADMIN.checkOutTime;
-  const taken = hasDates && roomBusy(busy, room.id, b.checkIn, b.checkOut, b.arrival, b.departure);
+  const inTime = b.arrival;
+  const outTime = b.departure;
+  const hasTimes = isTime(inTime) && isTime(outTime);
+  const availability = hasDates ? roomAvailability(busy, room.id, b.checkIn, b.checkOut, b.arrival, b.departure) : "unknown";
+  const taken = availability === "busy";
   const q = stayQuote(room.id, room.rate, rules, b.checkIn, b.checkOut);
   const s = priceSummary(room.id, room.rate, rules, todayIST());
   const base = s.base ?? s.low;
@@ -59,9 +60,11 @@ export default function RoomPanel({ room, rules, busy }: { room: Room; rules: Ra
       </div>
 
       <div role="status" aria-live="polite" className="mt-3">
-        {!hasDates ? (
+        {!hasDates || !hasTimes ? (
           <p className="rounded-xl bg-white/10 px-4 py-3 text-sm text-white/80">
-            Choose when you arrive and leave to see if this room is free. Standard check-in is {fmtTime(ADMIN.checkInTime)} and checkout {fmtTime(ADMIN.checkOutTime)}, leaving 2 hours for housekeeping between guests.
+            {taken
+              ? "This room is booked for some of those nights. Try other dates."
+              : "Check in and out at any time — choose your arrival and departure dates and times to see if this room is free. We keep a 2-hour housekeeping gap between guests."}
           </p>
         ) : taken ? (
           <div className="rounded-xl bg-rust/25 px-4 py-3 text-sm">

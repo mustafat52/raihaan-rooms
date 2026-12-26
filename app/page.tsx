@@ -67,7 +67,7 @@ export default async function Home() {
               </Link>
             </div>
             <p className="rise-in rise-in-3 mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/70">
-              <span className="inline-flex items-center gap-1.5"><Clock3 size={15} className="text-brass" aria-hidden /> Check-in 1:00 PM · Checkout 11:00 AM</span>
+              <span className="inline-flex items-center gap-1.5"><Clock3 size={15} className="text-brass" aria-hidden /> Check in &amp; out at any time · 2-hour housekeeping gap between guests</span>
               <span className="inline-flex items-center gap-1.5"><MessageCircle size={15} className="text-brass" aria-hidden /> Confirmed personally on WhatsApp</span>
             </p>
           </div>

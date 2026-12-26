@@ -5,7 +5,7 @@ import { CATEGORIES, type Room, type RoomCategory } from "@/lib/rooms";
 import type { RateRule } from "@/lib/types";
 import type { Busy } from "@/lib/public-data";
 import { useBooking } from "@/lib/booking-context";
-import { priceSummary, roomBusy } from "@/lib/public-pricing";
+import { isTime, priceSummary, roomAvailability } from "@/lib/public-pricing";
 import { fmtDate, todayIST } from "@/lib/time";
 import AvailabilityBar from "./AvailabilityBar";
 import RoomCard from "./RoomCard";
@@ -16,11 +16,12 @@ export default function RoomsExplorer({ rooms, rules, busy }: { rooms: Room[]; r
   const today = todayIST();
   const list = cat === "All" ? rooms : rooms.filter((r) => r.category === cat);
   const dated = !!b.checkIn && !!b.checkOut && b.checkOut > b.checkIn;
+  const timed = isTime(b.arrival) && isTime(b.departure);
 
   const rows = useMemo(
     () =>
       list
-        .map((r) => ({ room: r, summary: priceSummary(r.id, r.rate, rules, today), taken: dated && roomBusy(busy, r.id, b.checkIn, b.checkOut, b.arrival, b.departure) }))
+        .map((r) => ({ room: r, summary: priceSummary(r.id, r.rate, rules, today), taken: dated && roomAvailability(busy, r.id, b.checkIn, b.checkOut, b.arrival, b.departure) === "busy" }))
         // Rooms that are free for the chosen dates come first.
         .sort((x, y) => Number(x.taken) - Number(y.taken)),
     [list, rules, busy, dated, b.checkIn, b.checkOut, b.arrival, b.departure, today],
@@ -50,9 +51,11 @@ export default function RoomsExplorer({ rooms, rules, busy }: { rooms: Room[]; r
         </div>
       </div>
       <p className="mt-4 text-sm text-slate" aria-live="polite">
-        {dated
-          ? `${free} of ${rows.length} room${rows.length === 1 ? "" : "s"} free from ${fmtDate(b.checkIn, "day")} to ${fmtDate(b.checkOut, "day")}`
-          : `${rows.length} room${rows.length === 1 ? "" : "s"}. Choose your dates above to see which are free.`}
+        {dated && timed
+          ? `${free} of ${rows.length} room${rows.length === 1 ? "" : "s"} free from ${fmtDate(b.checkIn, "day")} to ${fmtDate(b.checkOut, "day")} at your chosen times`
+          : dated
+            ? `Rooms booked for those nights are marked unavailable. Add your arrival and departure times above for exact availability — check-in and checkout can be at any time, with a 2-hour housekeeping gap between guests.`
+            : `${rows.length} room${rows.length === 1 ? "" : "s"}. Choose your dates and times above to see which are free.`}
       </p>
       <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map(({ room, summary, taken }, i) => (

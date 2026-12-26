@@ -103,8 +103,8 @@ export function dayStatus(roomId: string, date: string, bookings: Booking[], blo
       (b) =>
         b.status === "confirmed" &&
         b.rooms.some((r) => r.roomId === roomId) &&
-        // The two housekeeping hours after checkout count as busy on the calendar too.
-        overlaps(day, { start: b.start, end: addMinutes(b.end, HOUSEKEEPING_BUFFER_MINUTES) }),
+        // The two housekeeping hours on either side of a stay count as busy on the calendar too.
+        overlaps(day, { start: addMinutes(b.start, -HOUSEKEEPING_BUFFER_MINUTES), end: addMinutes(b.end, HOUSEKEEPING_BUFFER_MINUTES) }),
     ) || blocks.some((k) => k.roomIds.includes(roomId) && overlaps(day, k));
   return touched ? { kind: "partial" } : { kind: "free" };
 }

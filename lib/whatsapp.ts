@@ -48,8 +48,8 @@ export function buildMessage(b: BookingRequest): string {
           `Check-in: ${prettyDate(b.checkIn)} (${hijriLabel(b.checkIn)})`,
           `Check-out: ${prettyDate(b.checkOut)} (${hijriLabel(b.checkOut)})`,
           `Nights: ${nights}`,
-          line("Expected arrival", b.arrival),
-          line("Expected check-out", b.departure),
+          line("Arrival time", b.arrival ? fmtTime(b.arrival) : ""),
+          line("Check-out time", b.departure ? fmtTime(b.departure) : ""),
         ]),
     `Guests: ${b.adults} adult${b.adults === 1 ? "" : "s"}${
       b.children ? `, ${b.children} child${b.children === 1 ? "" : "ren"}` : ""

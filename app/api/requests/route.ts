@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getRooms, getRules } from "@/lib/data";
 import { quote } from "@/lib/pricing";
-import { ADMIN } from "@/lib/admin-config";
 import { addDays, diffDays, isValidDate, newId, todayIST } from "@/lib/time";
 import { sendEnquiryEmail } from "@/lib/enquiry-email";
 import type { Booking } from "@/lib/types";
@@ -66,13 +65,16 @@ export async function POST(req: Request) {
     }
   } else {
     if (checkOut <= checkIn) return NextResponse.json({ ok: false, error: "Check the dates." }, { status: 400 });
+    // No standard check-in/checkout time exists, so an overnight enquiry
+    // must carry the guest's exact arrival and departure times.
+    if (!timeOk(arrival) || !timeOk(departure)) {
+      return NextResponse.json({ ok: false, error: "Choose your arrival and check-out times." }, { status: 400 });
+    }
     if (rooms.length === 0) return NextResponse.json({ ok: false, error: "Choose a room." }, { status: 400 });
   }
 
   const notes = [
-    daytime ? `Daytime only, no overnight stay: ${arrival} to ${departure}. Room to be allotted.` : "",
-    !daytime && arrival ? `Expected arrival ${arrival}.` : "",
-    !daytime && departure ? `Expected check-out ${departure}.` : "",
+    daytime ? `Daytime only, no overnight stay: ${arrival} to ${departure}. Room to be allotted.` : `Arrival ${arrival}, check-out ${departure}.`,
     clean(body.notes, 500),
   ].filter(Boolean).join(" ");
   const rules = await getRules();
@@ -92,8 +94,9 @@ export async function POST(req: Request) {
           roomId,
           amount: quote(roomId, checkIn, checkOut, all.find((r) => r.id === roomId)?.baseRate ?? null, rules).total,
         })),
-    start: daytime ? `${checkIn}T${arrival}` : `${checkIn}T${ADMIN.checkInTime}`,
-    end: daytime ? `${checkIn}T${departure}` : `${checkOut}T${ADMIN.checkOutTime}`,
+    // Exact guest-chosen times, stored as given — never substituted.
+    start: `${checkIn}T${arrival}`,
+    end: daytime ? `${checkIn}T${departure}` : `${checkOut}T${departure}`,
     adults: Math.min(50, Math.max(1, Number(body.adults) || 1)),
     children: Math.min(50, Math.max(0, Number(body.children) || 0)),
     advance: 0,

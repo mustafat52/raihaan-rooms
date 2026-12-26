@@ -7,7 +7,7 @@ import type { RateRule } from "@/lib/types";
 import type { Busy } from "@/lib/public-data";
 import { useBooking } from "@/lib/booking-context";
 import { nightPrice, describeQuote } from "@/lib/pricing";
-import { nightBusy, roomBusy, stayQuote } from "@/lib/public-pricing";
+import { isTime, nightBusy, rangeHasOccupiedNight, roomAvailability, stayQuote } from "@/lib/public-pricing";
 import { nextWindow, rulePrice, ruleWhen } from "@/lib/rule-text";
 import { fatemiLabel, fatemiSpan, toFatemi } from "@/lib/fatemi";
 import { addDays, fmtDate, monthDates, monthLabel, money, shiftMonth, todayIST, weekdayOf } from "@/lib/time";
@@ -33,8 +33,8 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
       b.setCheckOut("");
       return;
     }
-    if (roomBusy(busy, room.id, b.checkIn, d)) {
-      setNote("This room is not available on some of those nights, including housekeeping time between guests. Pick other dates.");
+    if (rangeHasOccupiedNight(busy, room.id, b.checkIn, d)) {
+      setNote("This room is booked on some of those nights. Pick other dates.");
       b.setCheckIn(d);
       b.setCheckOut("");
       return;
@@ -50,7 +50,7 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
     <section aria-labelledby="price-h">
       <h2 id="price-h" className="text-3xl">Price by date</h2>
       <p className="mt-2 max-w-xl text-slate">
-        {hasPrice ? "Tap your check-in date, then your check-out date to see what the stay costs." : "Prices for this room are not set yet. Send a request and we will reply with the rate."}
+        {hasPrice ? "Tap your check-in date, then your check-out date to see what the stay costs. Check-in and checkout can be at any time; exact availability also depends on your times and the 2-hour housekeeping gap between guests." : "Prices for this room are not set yet. Send a request and we will reply with the rate."}
       </p>
 
       {hasPrice && (
@@ -120,6 +120,11 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
               <>
                 <p className="text-sm text-white/70">
                   {fmtDate(b.checkIn, "day")} to {fmtDate(b.checkOut, "day")}
+                  {roomAvailability(busy, room.id, b.checkIn, b.checkOut, b.arrival, b.departure) === "busy"
+                    ? " — not available at your chosen times"
+                    : isTime(b.arrival) && isTime(b.departure)
+                      ? " — available at your chosen times"
+                      : " — add arrival/departure times above to check exact availability"}
                 </p>
                 <p className="mt-1 font-display text-4xl text-brass">{q.total == null ? "Rate on request" : money(q.total)}</p>
                 <p className="mt-1 text-sm text-white/75">{describeQuote(q, (n) => (n == null ? "?" : money(n)))}</p>

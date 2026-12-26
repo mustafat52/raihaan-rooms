@@ -4,7 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isValidDate, isValidDT, isValidMonth, addDays, diffDays } from "../.test-build/time.js";
-import { overlaps, findConflicts, staysTooClose } from "../.test-build/availability.js";
+import { overlaps, findConflicts, staysTooClose, dayStatus } from "../.test-build/availability.js";
+import { roomBusy, roomAvailability, nightOccupied, rangeHasOccupiedNight } from "../.test-build/public-pricing.js";
 import { paymentSummary } from "../.test-build/payments.js";
 import { stayNights, quote } from "../.test-build/pricing.js";
 import { monthStats } from "../.test-build/stats.js";
@@ -23,10 +24,11 @@ test("real calendar dates only", () => {
 });
 
 test("housekeeping buffer: exactly 2 hours is allowed, less is blocked", () => {
-  const previous = { start: "2026-01-05T13:00", end: "2026-01-07T11:00" };
-  const exactlyTwoHours = { start: "2026-01-07T13:00", end: "2026-01-08T11:00" };
-  const oneHour59 = { start: "2026-01-07T12:59", end: "2026-01-08T11:00" };
-  const overlapping = { start: "2026-01-07T10:00", end: "2026-01-08T11:00" };
+  // Non-standard times: there is no fixed check-in/checkout time.
+  const previous = { start: "2026-01-05T04:15", end: "2026-01-07T06:40" };
+  const exactlyTwoHours = { start: "2026-01-07T08:40", end: "2026-01-08T23:05" };
+  const oneHour59 = { start: "2026-01-07T08:39", end: "2026-01-08T23:05" };
+  const overlapping = { start: "2026-01-07T06:00", end: "2026-01-08T23:05" };
   assert.equal(overlaps(previous, exactlyTwoHours), false);
   assert.equal(staysTooClose(previous, exactlyTwoHours), false);
   assert.equal(staysTooClose(previous, oneHour59), true);
@@ -74,24 +76,26 @@ test("date arithmetic", () => {
 });
 
 test("housekeeping buffer conflicts are explained and room-specific", () => {
-  const existing = booking({ id: "old", start: "2026-01-05T13:00", end: "2026-01-07T11:00" });
-  const tooEarly = { start: "2026-01-07T12:00", end: "2026-01-08T11:00" };
+  const existing = booking({ id: "old", start: "2026-01-05T04:15", end: "2026-01-07T06:40" });
+  const tooEarly = { start: "2026-01-07T08:39", end: "2026-01-08T23:05" };
   const hit = findConflicts("room-1", tooEarly, [existing], [])[0];
   assert.equal(hit.reason, "buffer");
-  assert.equal(hit.earliestArrival, "2026-01-07T13:00");
+  assert.equal(hit.earliestArrival, "2026-01-07T08:40");
+  assert.equal(findConflicts("room-1", { start: "2026-01-07T08:40", end: "2026-01-08T23:05" }, [existing], []).length, 0);
   assert.equal(findConflicts("room-2", tooEarly, [existing], []).length, 0);
   assert.equal(findConflicts("room-1", tooEarly, [booking({ ...existing, status: "pending" })], []).length, 0);
 
-  const next = booking({ id: "next", start: "2026-01-09T13:00", end: "2026-01-10T11:00" });
-  const leavesTooLate = { start: "2026-01-08T13:00", end: "2026-01-09T11:30" };
+  const next = booking({ id: "next", start: "2026-01-09T21:20", end: "2026-01-10T05:10" });
+  const leavesTooLate = { start: "2026-01-08T03:45", end: "2026-01-09T19:21" };
   const reverse = findConflicts("room-1", leavesTooLate, [next], [])[0];
   assert.equal(reverse.reason, "buffer");
-  assert.equal(reverse.latestCheckout, "2026-01-09T11:00");
+  assert.equal(reverse.latestCheckout, "2026-01-09T19:20");
+  assert.equal(findConflicts("room-1", { start: "2026-01-08T03:45", end: "2026-01-09T19:20" }, [next], []).length, 0);
 
   // Owner locks do not gain a housekeeping buffer.
-  const lock = { id: "lock", roomIds: ["room-1"], start: "2026-01-07T11:30", end: "2026-01-07T12:30", reason: "Repair", createdAt: "" };
+  const lock = { id: "lock", roomIds: ["room-1"], start: "2026-01-07T08:00", end: "2026-01-07T09:00", reason: "Repair", createdAt: "" };
   assert.equal(findConflicts("room-1", tooEarly, [], [lock]).length, 1); // overlaps the lock itself
-  const afterLock = { start: "2026-01-07T12:30", end: "2026-01-08T11:00" };
+  const afterLock = { start: "2026-01-07T09:00", end: "2026-01-08T23:05" };
   assert.equal(findConflicts("room-1", afterLock, [], [lock]).length, 0);
 });
 
@@ -106,4 +110,31 @@ test("payment summary never double-counts the legacy advance", () => {
   assert.equal(paymentSummary(b, [{ ...entries[0], amount: 1500 }]).status, "paid");
   const unpriced = booking({ rooms: [{ roomId: "room-1", amount: null }] });
   assert.deepEqual(paymentSummary(unpriced, []), { total: null, received: 0, balance: null, status: "unpriced" });
+});
+
+test("public availability never invents standard times", () => {
+  const busy = [{ roomId: "room-1", start: "2026-01-05T04:15", end: "2026-01-07T06:40", kind: "booking" }];
+  // Blank times: not falsely busy, and not claimed free either.
+  assert.equal(roomBusy(busy, "room-1", "2026-01-07", "2026-01-08"), false);
+  assert.equal(roomAvailability(busy, "room-1", "2026-01-07", "2026-01-08"), "unknown");
+  // Exact times around the 06:40 checkout: 08:39 blocked, 08:40 allowed.
+  assert.equal(roomAvailability(busy, "room-1", "2026-01-07", "2026-01-08", "08:39", "23:05"), "busy");
+  assert.equal(roomAvailability(busy, "room-1", "2026-01-07", "2026-01-08", "08:40", "23:05"), "free");
+  // Reverse direction: leaving 19:21 before a 21:20 arrival is too close; 19:20 is fine.
+  const nextBusy = [{ roomId: "room-1", start: "2026-01-09T21:20", end: "2026-01-10T05:10", kind: "booking" }];
+  assert.equal(roomAvailability(nextBusy, "room-1", "2026-01-08", "2026-01-09", "03:45", "19:21"), "busy");
+  assert.equal(roomAvailability(nextBusy, "room-1", "2026-01-08", "2026-01-09", "03:45", "19:20"), "free");
+  // Date-only nights: a morning departure does not occupy that night; a stay spanning it does.
+  assert.equal(nightOccupied(busy, "room-1", "2026-01-06"), true);
+  assert.equal(nightOccupied(busy, "room-1", "2026-01-07"), false);
+  assert.equal(rangeHasOccupiedNight(busy, "room-1", "2026-01-07", "2026-01-08"), false);
+  assert.equal(rangeHasOccupiedNight(busy, "room-1", "2026-01-06", "2026-01-08"), true);
+  assert.equal(roomAvailability(busy, "room-1", "2026-01-06", "2026-01-08"), "busy");
+});
+
+test("calendar day status shows housekeeping turnaround on both sides", () => {
+  const b = booking({ start: "2026-01-09T01:00", end: "2026-01-10T06:40" });
+  assert.equal(dayStatus("room-1", "2026-01-08", [b], []).kind, "partial");
+  assert.equal(dayStatus("room-1", "2026-01-09", [b], []).kind, "booked");
+  assert.equal(dayStatus("room-1", "2026-01-10", [b], []).kind, "partial");
 });

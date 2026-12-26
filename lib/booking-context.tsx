@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 type BookingState = {
   checkIn: string;
   checkOut: string;
-  /** Expected arrival and departure times (HH:mm). Empty means the standard times. */
+  /** Exact arrival and departure times (HH:mm). Empty means not chosen yet — never a default. */
   arrival: string;
   departure: string;
   adults: number;

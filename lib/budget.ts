@@ -1,5 +1,5 @@
 import { nightsBetween } from "./hijri";
-import { roomBusy, stayQuote } from "./public-pricing";
+import { roomAvailability, stayQuote } from "./public-pricing";
 import type { Busy } from "./public-data";
 import type { Room } from "./rooms";
 import type { RateRule } from "./types";
@@ -20,7 +20,7 @@ export type Plan = {
   over: (Option & { extra: number })[];
   /** Free rooms left out because the owner has not set a price yet. */
   unpriced: number;
-  /** Free rooms for these dates before the budget is applied. */
+  /** Rooms not certainly busy for these dates/times, before the budget is applied. */
   freeCount: number;
 };
 
@@ -30,6 +30,9 @@ export type Inputs = {
   busy: Busy[];
   checkIn: string;
   checkOut: string;
+  /** Exact times if chosen; blank means date-only (occupied nights excluded, exact availability unconfirmed). */
+  arrival?: string;
+  departure?: string;
   guests: number;
   budget: number;
   mode: BudgetMode;
@@ -40,7 +43,7 @@ const figure = (o: Option, mode: BudgetMode) => (mode === "night" ? o.perNight :
 
 function options(i: Inputs) {
   const nights = Math.max(1, nightsBetween(i.checkIn, i.checkOut));
-  const free = i.rooms.filter((r) => !roomBusy(i.busy, r.id, i.checkIn, i.checkOut));
+  const free = i.rooms.filter((r) => roomAvailability(i.busy, r.id, i.checkIn, i.checkOut, i.arrival ?? "", i.departure ?? "") !== "busy");
   const priced = free
     .map((room) => ({ room, total: stayQuote(room.id, room.rate, i.rules, i.checkIn, i.checkOut)?.total ?? null }))
     .filter((x): x is { room: Room; total: number } => x.total != null);

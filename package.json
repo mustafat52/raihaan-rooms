@@ -6,7 +6,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --ignoreConfig lib/time.ts lib/availability.ts lib/pricing.ts lib/stats.ts lib/fatemi.ts lib/payments.ts --outDir .test-build --module nodenext --target es2022 --moduleResolution nodenext --skipLibCheck && node --test \"tests/*.test.mjs\""
+    "test": "tsc --ignoreConfig lib/time.ts lib/availability.ts lib/pricing.ts lib/stats.ts lib/fatemi.ts lib/payments.ts lib/public-pricing.ts --outDir .test-build --module nodenext --target es2022 --moduleResolution nodenext --skipLibCheck && node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^5.3.1",
