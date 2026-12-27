@@ -9,8 +9,8 @@ export default function Cover({ room, className = "", priority = false, sizes = 
     <div className={`arch relative isolate overflow-hidden bg-ink [container-type:inline-size] ${className}`}>
       {img ? (
         <>
-          <Photo src={img} alt={`${room.name}, ${room.typeLabel}`} sizes={sizes} priority={priority} className="object-cover" />
-          <div className="arch pointer-events-none absolute inset-[7px] border border-brass/70" aria-hidden />
+          <Photo src={img} alt={`${room.name}, ${room.typeLabel}`} sizes={sizes} quality={78} priority={priority} className="object-cover" />
+          <div className="arch pointer-events-none absolute inset-[7px] border border-brass/70 max-sm:rounded-[1.15rem]" aria-hidden />
         </>
       ) : (
         <>

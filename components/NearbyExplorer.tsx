@@ -25,7 +25,7 @@ export default function NearbyExplorer() {
 
   return (
     <div>
-      <div className="-mx-5 overflow-x-auto px-5">
+      <div className="-mx-5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div role="tablist" aria-label="Type of place" className="flex w-max gap-1 border-b border-line">
           {GROUPS.map((x) => {
             const n = PLACES.filter((p) => p.walkMins !== null && (x.kinds.length === 0 || x.kinds.includes(p.kind))).length;
@@ -36,7 +36,7 @@ export default function NearbyExplorer() {
                 role="tab"
                 aria-selected={g === x.key}
                 onClick={() => setG(x.key)}
-                className={`-mb-px min-h-12 border-b-2 px-4 text-[15px] font-medium transition-colors ${
+                className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-3.5 text-sm font-medium transition-colors md:min-h-12 md:px-4 md:text-[15px] ${
                   g === x.key ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
                 }`}
               >
@@ -52,8 +52,8 @@ export default function NearbyExplorer() {
           const list = measured.filter((p) => band.test(p.walkMins!));
           if (list.length === 0) return null;
           return (
-            <section key={band.title} className="mt-8">
-              <h2 className="flex items-baseline gap-3 text-2xl md:text-3xl">
+            <section key={band.title} className="mt-7 md:mt-8">
+              <h2 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[1.4rem] md:text-3xl">
                 {band.title}
                 <span className="text-base text-slate">
                   {list.length} place{list.length === 1 ? "" : "s"}

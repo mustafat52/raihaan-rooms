@@ -22,8 +22,8 @@ export default function WalkRuler({ limit, dark = false, places, showOrigin = tr
         {list.map((p) => (
           <li key={p.name} className="py-3">
             <div className="flex items-baseline justify-between gap-4">
-              <span className={`font-display text-lg leading-tight md:text-xl ${text}`}>{p.name}</span>
-              <span className={`shrink-0 text-sm tabular-nums ${muted}`}>
+              <span className={`font-display text-base leading-tight md:text-xl ${text}`}>{p.name}</span>
+              <span className={`shrink-0 text-[13px] tabular-nums md:text-sm ${muted}`}>
                 {p.walkMins} min · {p.meters} m
               </span>
             </div>

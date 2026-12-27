@@ -6,13 +6,13 @@ import ArchMark from "./ArchMark";
 export default function SiteFooter() {
   const map = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(SITE.addressLines.join(" "))}`;
   return (
-    <footer className="relative overflow-hidden bg-deep text-white"><div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-brass/15 blur-3xl" aria-hidden />
-      <div className="relative mx-auto max-w-7xl px-5 pb-10 pt-20 md:px-8">
-        <div className="grid gap-12 md:grid-cols-[1.4fr_1fr_1fr]">
+    <footer className="relative overflow-hidden bg-deep text-white"><div className="pointer-events-none absolute -right-24 -top-32 hidden h-80 w-80 rounded-full bg-brass/15 blur-3xl md:block" aria-hidden />
+      <div className="relative mx-auto max-w-7xl px-5 pb-28 pt-14 md:px-8 md:pb-10 md:pt-20">
+        <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr] md:gap-12">
           <div>
-            <span className="arch grid h-16 w-12 place-items-center bg-white/[0.06] ring-1 ring-inset ring-brass/40"><ArchMark className="mt-1.5 h-10 w-7 text-brass" /></span><p className="mt-6 font-display text-4xl">Raihan Rooms</p><p className="eyebrow mt-2 text-brass">Begampura · Surat</p>
-            <p className="mt-8 text-sm text-white/60">Call or WhatsApp</p>
-            <a href={`tel:+${SITE.whatsapp}`} className="font-display text-4xl leading-tight hover:text-brass md:text-5xl">
+            <span className="arch grid h-16 w-12 place-items-center bg-white/[0.06] ring-1 ring-inset ring-brass/40"><ArchMark className="mt-1.5 h-10 w-7 text-brass" /></span><p className="mt-5 font-display text-[2rem] md:mt-6 md:text-4xl">Raihan Rooms</p><p className="eyebrow mt-2 text-brass">Begampura · Surat</p>
+            <p className="mt-6 text-sm text-white/60 md:mt-8">Call or WhatsApp</p>
+            <a href={`tel:+${SITE.whatsapp}`} className="font-display text-[2rem] leading-tight hover:text-brass md:text-5xl">
               {SITE.phoneDisplay}
             </a>
             <div className="mt-6 flex flex-wrap gap-3">
@@ -37,12 +37,12 @@ export default function SiteFooter() {
 
           <div>
             <p className="eyebrow mb-4 text-brass/90">Pages</p>
-            <ul className="space-y-2.5">
-              <li><Link href="/rooms" className="hover:text-brass">Rooms</Link></li>
-              <li><Link href="/nearby" className="hover:text-brass">Nearby</Link></li>
-              <li><Link href="/about" className="hover:text-brass">Our story</Link></li>
-              <li><Link href="/contact" className="hover:text-brass">Contact</Link></li>
-              <li><Link href="/book" className="hover:text-brass">Request a room</Link></li>
+            <ul className="-my-1">
+              <li><Link href="/rooms" className="flex min-h-11 items-center hover:text-brass md:min-h-0">Rooms</Link></li>
+              <li><Link href="/nearby" className="flex min-h-11 items-center hover:text-brass md:min-h-0">Nearby</Link></li>
+              <li><Link href="/about" className="flex min-h-11 items-center hover:text-brass md:min-h-0">Our story</Link></li>
+              <li><Link href="/contact" className="flex min-h-11 items-center hover:text-brass md:min-h-0">Contact</Link></li>
+              <li><Link href="/book" className="flex min-h-11 items-center hover:text-brass md:min-h-0">Request a room</Link></li>
             </ul>
           </div>
 

@@ -8,10 +8,10 @@ import { hijriLabel, nightsBetween, todayISO } from "@/lib/hijri";
 
 // One joined bar: three sections split by thin dividers, with a round action button.
 const section =
-  "block rounded-[1.4rem] px-5 py-3.5 transition-colors hover:bg-white/75 focus-within:bg-white focus-within:ring-2 focus-within:ring-gold/70 md:rounded-full";
+  "block rounded-2xl bg-white/70 px-4 py-3 transition-colors focus-within:bg-white focus-within:ring-2 focus-within:ring-gold/70 md:rounded-full md:bg-transparent md:px-5 md:py-3.5 md:hover:bg-white/75";
 const label = "block text-[11px] font-bold uppercase tracking-[0.16em] text-gold";
 const control =
-  "mt-0.5 h-7 min-h-0 w-full bg-transparent p-0 text-base font-medium text-ink outline-none";
+  "mt-0.5 h-7 min-h-0 w-full bg-transparent p-0 text-[15px] font-medium text-ink outline-none md:text-base";
 const divider = "hidden h-9 w-px bg-line md:block";
 
 export default function AvailabilityBar() {
@@ -28,7 +28,7 @@ export default function AvailabilityBar() {
         e.preventDefault();
         router.push("/rooms");
       }}
-      className={`glass mx-auto grid max-w-6xl gap-1 rounded-[2rem] border border-white/70 p-2 ring-1 ring-brass/25 ${onRooms ? "md:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.15fr)_auto_0.75fr_auto_0.75fr_auto_0.8fr]" : "md:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.15fr)_auto_0.75fr_auto_0.75fr_auto_0.8fr_auto]"} md:items-center md:rounded-full`}
+      className={`glass mx-auto grid max-w-6xl grid-cols-2 gap-2 rounded-[1.75rem] border border-line/80 p-2.5 ring-1 ring-brass/25 md:gap-1 md:border-white/70 md:p-2 ${onRooms ? "md:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.15fr)_auto_0.75fr_auto_0.75fr_auto_0.8fr]" : "md:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.15fr)_auto_0.75fr_auto_0.75fr_auto_0.8fr_auto]"} md:items-center md:rounded-full`}
     >
       <label className={section}>
         <span className={label}>Check-in</span>
@@ -65,7 +65,7 @@ export default function AvailabilityBar() {
 
       <span className={divider} aria-hidden />
 
-      <label className={section}>
+      <label className={`${section} col-span-2 md:col-span-1`}>
         <span className={label}>Guests</span>
         <select
           value={b.adults}
@@ -84,7 +84,7 @@ export default function AvailabilityBar() {
       {!onRooms && (
       <button
         type="submit"
-        className="pressable mt-1 flex min-h-14 items-center justify-center gap-2 rounded-full bg-ink px-8 font-semibold text-white shadow-raised hover:bg-navy-2 md:ml-1 md:mt-0"
+        className="pressable col-span-2 flex min-h-[52px] items-center justify-center gap-2 rounded-full bg-ink px-8 font-semibold text-white shadow-raised hover:bg-navy-2 md:col-span-1 md:ml-1 md:min-h-14"
       >
         <Search size={18} aria-hidden /> See rooms
       </button>

@@ -30,10 +30,10 @@ export default function RoomsExplorer({ rooms, rules, busy }: { rooms: Room[]; r
 
   return (
     <>
-      <div className="mb-10">
+      <div className="mb-8 md:mb-10">
         <AvailabilityBar />
       </div>
-      <div className="-mx-5 overflow-x-auto px-5">
+      <div className="-mx-5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div role="tablist" aria-label="Room type" className="flex w-max gap-2">
           {CATEGORIES.map((c) => (
             <button
@@ -41,7 +41,7 @@ export default function RoomsExplorer({ rooms, rules, busy }: { rooms: Room[]; r
               role="tab"
               aria-selected={cat === c}
               onClick={() => setCat(c)}
-              className={`pressable min-h-12 rounded-full px-5 text-[15px] font-medium transition-colors ${
+              className={`pressable min-h-11 whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors md:min-h-12 md:px-5 md:text-[15px] ${
                 cat === c ? "bg-ink text-white shadow-card" : "border border-line bg-white/80 text-slate hover:border-gold/50 hover:text-ink"
               }`}
             >
@@ -50,14 +50,14 @@ export default function RoomsExplorer({ rooms, rules, busy }: { rooms: Room[]; r
           ))}
         </div>
       </div>
-      <p className="mt-4 text-sm text-slate" aria-live="polite">
+      <p className="mt-3 text-[15px] leading-relaxed text-slate md:mt-4 md:text-sm" aria-live="polite">
         {dated && timed
           ? `${free} of ${rows.length} room${rows.length === 1 ? "" : "s"} free from ${fmtDate(b.checkIn, "day")} to ${fmtDate(b.checkOut, "day")} at your chosen times`
           : dated
             ? `Rooms booked for those nights are marked unavailable. Add your arrival and departure times above for exact availability — check-in and checkout can be at any time, with a 2-hour housekeeping gap between guests.`
             : `${rows.length} room${rows.length === 1 ? "" : "s"}. Choose your dates and times above to see which are free.`}
       </p>
-      <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-8 grid gap-8 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 md:mt-10">
         {rows.map(({ room, summary, taken }, i) => (
           <RoomCard key={room.id} room={room} summary={summary} taken={taken} priority={i < 3} />
         ))}

@@ -20,7 +20,7 @@ type Errors = EnquiryErrors;
 /** Every field is required. Red asterisk, plain and consistent. */
 const Req = () => <span aria-hidden className="text-rust"> *</span>;
 
-const inputCls = "w-full rounded-2xl border border-line bg-white/90 px-4 py-3.5 text-base shadow-[inset_0_1px_3px_rgb(10_23_41/0.05)] transition placeholder:text-slate/50 hover:border-gold/50 focus:border-gold focus:outline-none focus:ring-4 focus:ring-brass/20";
+const inputCls = "min-h-[52px] w-full rounded-xl border border-line bg-white px-4 py-3.5 text-base transition placeholder:text-slate/50 hover:border-gold/50 focus:border-gold focus:outline-none focus:ring-4 focus:ring-brass/20 md:rounded-2xl md:bg-white/90 md:shadow-[inset_0_1px_3px_rgb(10_23_41/0.05)]";
 
 export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[]; rules: RateRule[]; busy: Busy[] }) {
   const b = useBooking();
@@ -150,12 +150,12 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
 
   if (sentUrl) {
     return (
-      <div className="mx-auto max-w-2xl px-5 py-20 text-center">
+      <div className="mx-auto max-w-2xl px-5 py-14 text-center md:py-20">
         <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-palm text-white">
           <MessageCircle aria-hidden />
         </div>
-        <h2 className="mt-6 text-4xl">Your request is ready in WhatsApp</h2>
-        <p className="mx-auto mt-4 max-w-md text-lg text-slate">
+        <h2 className="mt-6 text-[2rem] leading-tight md:text-4xl">Your request is ready in WhatsApp</h2>
+        <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-slate md:text-lg">
           Press send in WhatsApp to share it with us. We will reply on the same number to confirm your
           room. A room is only held once we confirm.
         </p>
@@ -180,11 +180,11 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
   }
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-12 px-5 py-14 md:px-8 lg:grid-cols-[minmax(0,1fr)_1.15fr]">
-      <section aria-labelledby="rooms-h" className="rounded-[2rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-5 shadow-card md:p-7">
+    <div className="mx-auto grid max-w-7xl gap-6 px-5 py-10 md:gap-12 md:px-8 md:py-14 lg:grid-cols-[minmax(0,1fr)_1.15fr]">
+      <section aria-labelledby="rooms-h" className="rounded-[1.5rem] border border-line/80 bg-[#fffdf7] p-5 shadow-card md:rounded-[2rem] md:bg-gradient-to-b md:from-white md:to-[#fdfbf6] md:p-7">
         {daytime ? (
           <>
-            <h2 id="rooms-h" className="text-4xl">1. Daytime only</h2>
+            <h2 id="rooms-h" className="text-[2rem] md:text-4xl">1. Daytime only</h2>
             <p className="mt-2 max-w-md text-slate">
               For a few hours in the day, with no overnight stay. You do not need to choose a room. Send your date and hours and we will allot a room and confirm with you on WhatsApp.
             </p>
@@ -192,24 +192,24 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
           </>
         ) : (
           <>
-        <h2 id="rooms-h" className="text-4xl">1. Choose your rooms<Req /></h2>
-        <p className="mt-2 text-slate">Select one or several. Tap a name to see the room first.{(!isTime(arrival) || !isTime(departure)) && " Add your arrival and check-out times in step 2 to check exact availability."}</p>
+        <h2 id="rooms-h" className="text-[2rem] md:text-4xl">1. Choose your rooms<Req /></h2>
+        <p className="mt-2 leading-relaxed text-slate">Select one or several. Tap a name to see the room first.{(!isTime(arrival) || !isTime(departure)) && " Add your arrival and check-out times in step 2 to check exact availability."}</p>
         <ul className="mt-5 divide-y divide-line border-y border-line">
           {ROOMS.map((r) => {
             const on = b.selected.includes(r.id);
             const taken = takenIds.has(r.id);
             const est = stayQuote(r.id, r.rate, rules, b.checkIn, b.checkOut)?.total ?? null;
             return (
-              <li key={r.id} className={`flex items-center gap-4 py-3.5 ${taken && !on ? "opacity-60" : ""}`}>
+              <li key={r.id} className={`flex items-center gap-3 py-3 md:gap-4 md:py-3.5 ${taken && !on ? "opacity-60" : ""}`}>
                 <input
                   id={`room-${r.id}`}
                   type="checkbox"
                   checked={on}
                   disabled={taken && !on}
                   onChange={() => b.toggleRoom(r.id)}
-                  className="h-5 w-5 accent-[var(--color-palm)]"
+                  className="h-6 w-6 shrink-0 accent-[var(--color-palm)]"
                 />
-                <label htmlFor={`room-${r.id}`} className="flex-1 cursor-pointer">
+                <label htmlFor={`room-${r.id}`} className="min-w-0 flex-1 cursor-pointer py-1">
                   <span className="block font-medium">{r.name}</span>
                   <span className="text-sm text-slate">
                     {r.typeLabel}, sleeps {r.sleeps}
@@ -218,7 +218,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
                     {taken ? "Unavailable for these dates/times" : est != null ? `${money(est)} for your stay` : r.rate != null ? `${money(r.rate)} a night` : "Rate on request"}
                   </span>
                 </label>
-                <Link href={`/rooms/${r.id}`} className="text-sm text-slate underline underline-offset-4 hover:text-ink">
+                <Link href={`/rooms/${r.id}`} className="flex min-h-11 shrink-0 items-center px-1 text-sm text-slate underline underline-offset-4 hover:text-ink">
                   View
                 </Link>
               </li>
@@ -227,9 +227,9 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
         </ul>
         {errors.rooms && <p id="enquiry-rooms-error" role="alert" className="mt-3 text-sm text-rust">{errors.rooms}</p>}
         {rooms.length > 0 && nights > 0 && (
-          <div className="navy-panel mt-6 rounded-[1.75rem] p-6 text-white shadow-raised">
+          <div className="navy-panel mt-6 rounded-[1.25rem] p-5 text-white shadow-card md:rounded-[1.75rem] md:p-6 md:shadow-raised">
             <p className="text-sm text-white/70">Estimated total for {nights} night{nights === 1 ? "" : "s"}</p>
-            <p className="font-display text-4xl text-brass">{estimates.total == null ? "Rate on request" : money(estimates.total)}</p>
+            <p className="font-display text-[2rem] text-brass md:text-4xl">{estimates.total == null ? "Rate on request" : money(estimates.total)}</p>
             <p className="mt-1 text-sm text-white/70">We confirm the final amount with you on WhatsApp.</p>
           </div>
         )}
@@ -237,8 +237,8 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
         )}
       </section>
 
-      <form onSubmit={submit} noValidate aria-labelledby="details-h" className="rounded-[2rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-5 shadow-card md:p-7">
-        <h2 id="details-h" className="text-4xl">2. Your details</h2>
+      <form onSubmit={submit} noValidate aria-labelledby="details-h" className="rounded-[1.5rem] border border-line/80 bg-[#fffdf7] p-5 shadow-card md:rounded-[2rem] md:bg-gradient-to-b md:from-white md:to-[#fdfbf6] md:p-7">
+        <h2 id="details-h" className="text-[2rem] md:text-4xl">2. Your details</h2>
         <p className="mt-2 text-sm text-slate">All fields are required, except notes.</p>
         <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-5">
           <label className="col-span-2 block">
@@ -253,13 +253,13 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
             {errors.phone && <span id="enquiry-phone-error" role="alert" className="mt-1 block text-sm text-rust">{errors.phone}</span>}
           </label>
 
-          <label className="block">
+          <label className="col-span-2 block sm:col-span-1">
             <span className="mb-1.5 block text-sm font-medium">ITS number<Req /></span>
             <input id="enquiry-its" required className={inputCls} value={its} onChange={(e) => setIts(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="8 digits" aria-invalid={!!errors.its} aria-describedby={errors.its ? "enquiry-its-error" : undefined} />
             {errors.its && <span id="enquiry-its-error" role="alert" className="mt-1 block text-sm text-rust">{errors.its}</span>}
           </label>
 
-          <label className="block sm:col-span-2">
+          <label className="col-span-2 block sm:col-span-1">
             <span className="mb-1.5 block text-sm font-medium">Coming from (city)<Req /></span>
             <input id="enquiry-city" required className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" aria-invalid={!!errors.city} aria-describedby={errors.city ? "enquiry-city-error" : undefined} />
             {errors.city && <span id="enquiry-city-error" role="alert" className="mt-1 block text-sm text-rust">{errors.city}</span>}
@@ -274,7 +274,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
                 type="button"
                 aria-pressed={daytime === v}
                 onClick={() => { setDaytime(v); setErrors({}); }}
-                className={`min-h-11 flex-1 rounded-full px-3 text-sm font-medium transition-colors ${daytime === v ? "bg-ink text-white" : "text-slate hover:bg-white/70"}`}
+                className={`min-h-12 flex-1 rounded-full px-3 text-[15px] font-medium transition-colors md:min-h-11 md:text-sm ${daytime === v ? "bg-ink text-white" : "text-slate hover:bg-white/70"}`}
               >
                 {text}
               </button>
@@ -368,7 +368,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
 
         <button
           type="submit"
-          className="pressable mt-7 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full bg-ink px-7 font-semibold text-white shadow-raised hover:bg-navy-2"
+          className="pressable mt-7 flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-full bg-ink px-7 font-semibold text-white shadow-raised hover:bg-navy-2 md:min-h-14"
         >
           <MessageCircle size={20} aria-hidden /> Send request on WhatsApp
         </button>

@@ -89,8 +89,8 @@ export default function BudgetFab() {
           type="button"
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
-          className={`fixed right-4 z-40 flex min-h-12 items-center gap-2 rounded-full bg-brass px-5 font-semibold text-ink shadow-[0_14px_34px_-10px_rgb(11_22_40/0.6)] transition-colors hover:bg-[#e3b255] md:bottom-6 md:right-6 ${
-            b.selected.length > 0 ? "bottom-24" : "bottom-5"
+          className={`fixed right-4 z-40 flex min-h-12 items-center gap-2 rounded-full bg-brass px-4 text-[15px] font-semibold text-ink shadow-[0_14px_34px_-10px_rgb(11_22_40/0.6)] transition-colors hover:bg-[#e3b255] md:bottom-6 md:right-6 md:px-5 md:text-base ${
+            b.selected.length > 0 ? "bottom-[calc(6rem+env(safe-area-inset-bottom))]" : "bottom-[max(1rem,env(safe-area-inset-bottom))]"
           }`}
         >
           <WalletCards size={20} aria-hidden />
@@ -105,11 +105,11 @@ export default function BudgetFab() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="budget-h"
-            className="relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-paper shadow-2xl md:rounded-3xl"
+            className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[1.5rem] bg-paper shadow-2xl md:max-h-[90dvh] md:rounded-3xl"
           >
             <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 md:px-7 md:pt-6">
               <div>
-                <h2 id="budget-h" className="text-3xl">Plan by budget</h2>
+                <h2 id="budget-h" className="text-[1.65rem] md:text-3xl">Plan by budget</h2>
                 <p className="mt-1 text-sm text-slate">Enter your dates, times and budget. We show the rooms that fit.</p>
               </div>
               <button ref={closeRef} type="button" onClick={close} aria-label="Close" className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-sand">
@@ -117,7 +117,7 @@ export default function BudgetFab() {
               </button>
             </div>
 
-            <div className="overflow-y-auto overscroll-contain px-5 pb-6 md:px-7">
+            <div className="overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:px-7 md:pb-6">
               <div className="grid grid-cols-2 gap-x-3 gap-y-4 pt-2">
                 <div className="block">
                   <span className={lbl}>Check-in</span>
@@ -166,7 +166,7 @@ export default function BudgetFab() {
                         type="button"
                         aria-pressed={mode === k}
                         onClick={() => setMode(k)}
-                        className={`min-h-10 flex-1 rounded-full px-3 text-sm font-medium transition-colors ${mode === k ? "bg-ink text-white" : "text-slate hover:bg-white/70"}`}
+                        className={`min-h-11 flex-1 rounded-full px-3 text-sm font-medium transition-colors ${mode === k ? "bg-ink text-white" : "text-slate hover:bg-white/70"}`}
                       >
                         {text}
                       </button>
@@ -216,7 +216,7 @@ export default function BudgetFab() {
                               <button
                                 type="button"
                                 onClick={() => { b.setCheckIn(t.checkIn); b.setCheckOut(t.checkOut); }}
-                                className="min-h-10 rounded-full bg-ink px-4 font-medium text-white hover:bg-navy-2"
+                                className="min-h-11 rounded-full bg-ink px-4 font-medium text-white hover:bg-navy-2"
                               >
                                 Use these dates
                               </button>

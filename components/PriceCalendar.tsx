@@ -48,7 +48,7 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
 
   return (
     <section aria-labelledby="price-h">
-      <h2 id="price-h" className="text-3xl">Price by date</h2>
+      <h2 id="price-h" className="text-[2rem] md:text-3xl">Price by date</h2>
       <p className="mt-2 max-w-xl text-slate">
         {hasPrice ? "Tap your check-in date, then your check-out date to see what the stay costs. Check-in and checkout can be at any time; exact availability also depends on your times and the 2-hour housekeeping gap between guests." : "Prices for this room are not set yet. Send a request and we will reply with the rate."}
       </p>
@@ -89,7 +89,7 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
                   onClick={() => pick(d)}
                   aria-pressed={inRange || isOut}
                   aria-label={`${fmtDate(d, "long")}, ${fatemiLabel(d)}, ${taken ? "booked" : p.price == null ? "no price" : money(p.price)}`}
-                  className={`relative flex min-h-[3.75rem] flex-col items-center justify-center rounded-lg border text-center ${
+                  className={`relative flex min-h-[3.4rem] flex-col md:min-h-[3.75rem] items-center justify-center rounded-lg border text-center ${
                     inRange ? "border-ink bg-ink text-white" : isOut ? "border-ink bg-white ring-1 ring-ink" : `border-line ${taken ? "bg-sand" : special}`
                   } ${past ? "opacity-35" : ""} ${disabled ? "" : "hover:border-ink"}`}
                 >
@@ -114,7 +114,7 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
             <li><span className="mr-1 inline-block h-3 w-3 rounded bg-sand align-middle" />Booked</li>
           </ul>
 
-          <div className="mt-5 rounded-2xl bg-ink p-5 text-white" aria-live="polite">
+          <div className="mt-5 rounded-[1.25rem] bg-ink p-4 text-white md:rounded-2xl md:p-5" aria-live="polite">
             {note && <p className="mb-2 text-sm text-brass">{note}</p>}
             {q ? (
               <>
@@ -126,7 +126,7 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
                       ? " — available at your chosen times"
                       : " — add arrival/departure times above to check exact availability"}
                 </p>
-                <p className="mt-1 font-display text-4xl text-brass">{q.total == null ? "Rate on request" : money(q.total)}</p>
+                <p className="mt-1 font-display text-[2rem] text-brass md:text-4xl">{q.total == null ? "Rate on request" : money(q.total)}</p>
                 <p className="mt-1 text-sm text-white/75">{describeQuote(q, (n) => (n == null ? "?" : money(n)))}</p>
               </>
             ) : (
@@ -138,7 +138,7 @@ export default function PriceCalendar({ room, rules, busy }: { room: Room; rules
 
       {hasPrice && (
         <div className="mt-8 max-w-xl">
-          <h3 className="text-2xl">Price list</h3>
+          <h3 className="text-[1.4rem] md:text-2xl">Price list</h3>
           <dl className="mt-3 divide-y divide-line border-y border-line">
             <div className="flex items-baseline justify-between gap-4 py-3">
               <dt>Usual days</dt>

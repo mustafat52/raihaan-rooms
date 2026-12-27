@@ -21,11 +21,11 @@ export default function SiteHeader() {
   useEffect(() => setOpen(false), [path]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-brass/20 bg-deep/92 text-white shadow-[0_18px_40px_-24px_rgb(5_13_24/0.9)] backdrop-blur-xl">
-      <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between px-5 md:px-8">
+    <header className="sticky top-0 z-40 border-b border-brass/20 bg-deep text-white shadow-[0_18px_40px_-24px_rgb(5_13_24/0.9)] md:bg-deep/92 md:backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 md:h-[4.5rem] md:px-8">
         <Link href="/" className="flex items-center gap-3" aria-label="Raihan Rooms, home">
-          <span className="arch-sm grid h-11 w-9 place-items-center bg-white/[0.06] ring-1 ring-inset ring-brass/40"><ArchMark className="mt-1 h-7 w-5 text-brass" /></span>
-          <span><span className="block font-display text-[1.65rem] leading-none">Raihan Rooms</span><span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.24em] text-brass/90">Begampura · Surat</span></span>
+          <span className="arch-sm grid h-10 w-8 place-items-center md:h-11 md:w-9 bg-white/[0.06] ring-1 ring-inset ring-brass/40"><ArchMark className="mt-1 h-7 w-5 text-brass" /></span>
+          <span><span className="block font-display text-[1.35rem] leading-none md:text-[1.65rem]">Raihan Rooms</span><span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.2em] md:text-[10px] md:tracking-[0.24em] text-brass/90">Begampura · Surat</span></span>
         </Link>
 
         <nav className="hidden items-center gap-8 md:flex" aria-label="Main">
@@ -69,11 +69,11 @@ export default function SiteHeader() {
       {open && (
         <nav className="border-t border-white/10 bg-deep px-5 pb-7 pt-2 md:hidden" aria-label="Mobile">
           {LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className="block border-b border-white/10 py-4 font-display text-2xl">
+            <Link key={l.href} href={l.href} className="flex min-h-12 items-center border-b border-white/10 py-3 font-display text-[1.35rem]">
               {l.label}
             </Link>
           ))}
-          <Link href="/book" className="mt-5 flex min-h-14 items-center justify-center rounded-full bg-gradient-to-b from-[#e3b45e] to-brass font-semibold text-deep">
+          <Link href="/book" className="mt-5 flex min-h-[52px] items-center justify-center rounded-full bg-gradient-to-b from-[#e3b45e] to-brass font-semibold text-deep">
             {selected.length > 0 ? `Your request (${selected.length})` : "Request a room"}
           </Link>
         </nav>

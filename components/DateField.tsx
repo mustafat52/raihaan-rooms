@@ -124,7 +124,7 @@ export default function DateField({
         createPortal(
           <div className="fixed inset-0 z-[70] flex items-end justify-center md:items-center md:p-6">
             <button type="button" aria-label="Close calendar" tabIndex={-1} onClick={close} className="absolute inset-0 bg-deep/60" />
-            <div role="dialog" aria-modal="true" aria-label={label} className="relative w-full max-w-sm rounded-t-3xl bg-paper p-5 pb-7 shadow-2xl md:rounded-3xl md:pb-5">
+            <div role="dialog" aria-modal="true" aria-label={label} className="relative w-full max-w-sm rounded-t-[1.5rem] bg-paper p-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] shadow-2xl md:rounded-3xl md:pb-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm text-slate">{label}</p>

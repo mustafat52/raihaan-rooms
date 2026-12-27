@@ -42,26 +42,26 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const next = ROOMS[(i + 1) % ROOMS.length];
 
   return (
-    <main className="mx-auto max-w-7xl px-5 pb-8 pt-6 md:px-8">
+    <main className="mx-auto max-w-7xl px-5 pb-8 pt-4 md:px-8 md:pt-6">
       <Link href="/rooms" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-slate hover:text-ink">
         <ArrowLeft size={16} aria-hidden /> All rooms
       </Link>
 
-      <div className="mt-3 grid grid-cols-1 gap-10 lg:grid-cols-[1.5fr_1fr] lg:gap-x-12 lg:gap-y-0">
+      <div className="mt-2 grid grid-cols-1 gap-8 md:mt-3 md:gap-10 lg:grid-cols-[1.5fr_1fr] lg:gap-x-12 lg:gap-y-0">
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <div className="flex items-end gap-6 md:gap-10">
             {room.images.length === 0 && <Cover room={room} priority className="aspect-[4/5] w-32 shrink-0 md:w-52" />}
             <div className="pb-1">
               <p className="eyebrow text-gold">{room.typeLabel}</p>
-              <h1 className="mt-2 text-5xl md:text-7xl">{room.name}</h1>
+              <h1 className="mt-1.5 text-[2.6rem] leading-[1.02] md:mt-2 md:text-7xl">{room.name}</h1>
             </div>
           </div>
           {room.images.length > 0 && (
-            <div className="mt-6">
+            <div className="mt-5 md:mt-6">
               <RoomGallery images={room.images} name={room.name} />
             </div>
           )}
-          <p className="mt-8 max-w-xl text-lg leading-relaxed text-slate">{room.description}</p>
+          <p className="mt-6 max-w-xl text-base leading-relaxed text-slate md:mt-8 md:text-lg">{room.description}</p>
 
         </div>
 
@@ -73,7 +73,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
         <div className="min-w-0 lg:col-start-1 lg:row-start-2 lg:mt-12">
           <PriceCalendar room={room} rules={rules} busy={busy} />
 
-          <h2 className="mt-14 text-4xl">At a glance</h2>
+          <h2 className="mt-10 text-[2rem] md:mt-14 md:text-4xl">At a glance</h2>
           <dl className="mt-4 max-w-xl">
             {specs.map(([k, v]) => (
               <div key={k} className="flex items-baseline gap-3 py-2">
@@ -84,7 +84,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
             ))}
           </dl>
 
-          <h2 className="mt-14 text-4xl">In the room</h2>
+          <h2 className="mt-10 text-[2rem] md:mt-14 md:text-4xl">In the room</h2>
           <ul className="mt-4 grid max-w-xl gap-x-8 gap-y-2.5 sm:grid-cols-2">
             {room.amenities.map((a) => (
               <li key={a} className="flex items-center gap-2.5">
@@ -95,9 +95,9 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
         </div>
       </div>
 
-      <div className="mt-16 flex items-center justify-between gap-4 border-t border-line pt-6">
+      <div className="mt-12 flex items-center justify-between gap-4 border-t border-line pt-6 md:mt-16">
         <p className="text-slate">Next room</p>
-        <Link href={`/rooms/${next.id}`} className="font-display text-3xl underline-offset-4 hover:underline">
+        <Link href={`/rooms/${next.id}`} className="flex min-h-11 items-center font-display text-2xl underline-offset-4 hover:underline md:text-3xl">
           {next.name}
         </Link>
       </div>

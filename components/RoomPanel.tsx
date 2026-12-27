@@ -11,7 +11,7 @@ import { hijriLabel, nightsBetween, todayISO } from "@/lib/hijri";
 import { isTime, nextFreeDate, priceSummary, roomAvailability, stayQuote } from "@/lib/public-pricing";
 import { fmtDate, fmtTime, money, todayIST } from "@/lib/time";
 
-const field = "min-h-12 w-full rounded-2xl border-0 bg-white/95 px-3.5 text-base text-ink shadow-inner focus:outline-none focus:ring-4 focus:ring-brass/30";
+const field = "min-h-12 w-full rounded-xl border-0 bg-white px-3.5 text-base text-ink focus:outline-none focus:ring-4 focus:ring-brass/30 md:rounded-2xl md:bg-white/95 md:shadow-inner";
 
 export default function RoomPanel({ room, rules, busy }: { room: Room; rules: RateRule[]; busy: Busy[] }) {
   const b = useBooking();
@@ -32,8 +32,8 @@ export default function RoomPanel({ room, rules, busy }: { room: Room; rules: Ra
   const when = (d: string, t: string) => `${fmtDate(d, "day")}, ${fmtTime(t)}`;
 
   return (
-    <aside className="navy-panel self-start rounded-[2rem] p-6 text-white shadow-raised ring-1 ring-brass/25 lg:sticky lg:top-24 md:p-7">
-      <h2 className="font-display text-3xl text-brass">Check availability</h2>
+    <aside className="navy-panel self-start rounded-[1.5rem] p-5 text-white shadow-card ring-1 ring-brass/25 md:rounded-[2rem] md:p-7 md:shadow-raised lg:sticky lg:top-24">
+      <h2 className="font-display text-[1.7rem] text-brass md:text-3xl">Check availability</h2>
       {base != null && (
         <p className="mt-1 text-sm text-white/70">
           {money(base)} a night{s.high != null && s.high > base ? `, up to ${money(s.high)} on weekends and festivals` : ""}
@@ -43,7 +43,7 @@ export default function RoomPanel({ room, rules, busy }: { room: Room; rules: Ra
       <div className="mt-5 space-y-4">
         <div>
           <p className="mb-1 text-xs font-medium text-white/70">Arrival</p>
-          <div className="grid grid-cols-[minmax(0,1fr)_8.25rem] gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_7.75rem] gap-2 md:grid-cols-[minmax(0,1fr)_8.25rem]">
             <DateField label="Arrival date" value={b.checkIn} min={today} onChange={b.setCheckIn} className={field} />
             <input type="time" aria-label="Arrival time" value={inTime} onChange={(e) => b.setArrival(e.target.value)} className={`${field} !px-2 text-[15px]`} />
           </div>
@@ -51,7 +51,7 @@ export default function RoomPanel({ room, rules, busy }: { room: Room; rules: Ra
         </div>
         <div>
           <p className="mb-1 text-xs font-medium text-white/70">Departure</p>
-          <div className="grid grid-cols-[minmax(0,1fr)_8.25rem] gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_7.75rem] gap-2 md:grid-cols-[minmax(0,1fr)_8.25rem]">
             <DateField label="Departure date" value={b.checkOut} min={b.checkIn || today} rangeFrom={b.checkIn} onChange={b.setCheckOut} className={field} />
             <input type="time" aria-label="Departure time" value={outTime} onChange={(e) => b.setDeparture(e.target.value)} className={`${field} !px-2 text-[15px]`} />
           </div>
