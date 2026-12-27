@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import type { StayRow } from "@/lib/staff-data";
 import { phase } from "@/lib/staff-data";
 import { fmtDate, fmtTime, datePart, timePart } from "@/lib/time";
+import { paymentLine } from "@/lib/payments";
 
 /** One job in the staff queue: room first, then guest, time and the action. */
 export default function StayCard({
@@ -52,6 +53,9 @@ export default function StayCard({
             </span>
           </span>
           <span className={`ops-status mt-1.5 ${status.c}`}>{status.t}</span>
+          <span className={`mt-1 block text-sm leading-snug tabular-nums ${row.payment.balance ? "font-semibold text-[#8f3d31]" : "text-[#5f6459]"}`}>
+            {paymentLine(row.payment)}
+          </span>
         </span>
         <ChevronRight size={20} aria-hidden className="shrink-0 text-[#7a7e72]" />
       </Link>

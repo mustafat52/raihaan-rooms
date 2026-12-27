@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getBlocksEndingFrom, getBookingsEndingFrom, getRooms, getRules } from "@/lib/data";
+import { getBlocksEndingFrom, getBookingsEndingFrom, getRooms, getRoomStatuses, getRules } from "@/lib/data";
 import { addDays, todayIST } from "@/lib/time";
 import BookingEditor from "@/components/admin/BookingEditor";
 import { PageTitle } from "@/components/admin/Bits";
@@ -10,11 +10,12 @@ export default async function NewBooking({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date : undefined;
   const from = date && date < todayIST() ? date : addDays(todayIST(), -1);
-  const [rooms, bookings, blocks, rules] = await Promise.all([
+  const [rooms, bookings, blocks, rules, statuses] = await Promise.all([
     getRooms(),
     getBookingsEndingFrom(from),
     getBlocksEndingFrom(from),
     getRules(),
+    getRoomStatuses(),
   ]);
   return (
     <div className="mx-auto max-w-4xl">
@@ -26,6 +27,7 @@ export default async function NewBooking({ searchParams }: { searchParams: Promi
         rules={rules}
         prefill={{ date, roomId: rooms.some((r) => r.id === sp.room) ? sp.room : undefined }}
         today={todayIST()}
+        roomStatuses={Object.fromEntries([...statuses].map(([rid, st]) => [rid, st.status]))}
       />
     </div>
   );

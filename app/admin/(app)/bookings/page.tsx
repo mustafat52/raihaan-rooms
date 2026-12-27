@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { getBookings, getPayments, getRooms } from "@/lib/data";
+import { getBlocks, getBookings, getPayments, getRoomStatuses, getRooms } from "@/lib/data";
 import { todayIST } from "@/lib/time";
 import BookingList, { type FilterKey } from "@/components/admin/BookingList";
 import { PageTitle, btnDark } from "@/components/admin/Bits";
@@ -11,7 +11,7 @@ const KEYS: FilterKey[] = ["requests", "upcoming", "inhouse", "past", "cancelled
 
 export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const { f } = await searchParams;
-  const [bookings, rooms, payments] = await Promise.all([getBookings(), getRooms(), getPayments()]);
+  const [bookings, rooms, payments, blocks, statuses] = await Promise.all([getBookings(), getRooms(), getPayments(), getBlocks(), getRoomStatuses()]);
   const initial = KEYS.includes(f as FilterKey) ? (f as FilterKey) : "upcoming";
   return (
     <div>
@@ -26,6 +26,9 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         roomNames={Object.fromEntries(rooms.map((r) => [r.id, r.name]))}
         today={todayIST()}
         initial={initial}
+        rooms={rooms}
+        blocks={blocks}
+        roomStatuses={Object.fromEntries([...statuses].map(([id, st]) => [id, st.status]))}
       />
     </div>
   );

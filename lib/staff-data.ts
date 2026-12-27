@@ -1,9 +1,11 @@
 import { db } from "./db";
-import { getBookingsEndingFrom, getRoomStatuses } from "./data";
+import { getBookingsEndingFrom, getPayments, getRoomStatuses } from "./data";
+import { paymentSummary, type PaymentSummary } from "./payments";
 import type { Booking, RoomStatus, Stay } from "./types";
 import { addDays, datePart, nowIST, todayIST } from "./time";
 
-export type StayRow = { booking: Booking; stay: Stay | null };
+/** Payment totals only — staff see given-for/received/balance, never payment entries, methods or notes. */
+export type StayRow = { booking: Booking; stay: Stay | null; payment: PaymentSummary };
 
 export const emptyStay = (id: string): Stay => ({ id, arrivedAt: null, departedAt: null, guests: [], staffNote: "", updatedAt: "" });
 
@@ -21,10 +23,17 @@ export async function getStaffRows(): Promise<{ rows: StayRow[]; today: string; 
   // Only bookings that ended in the last few days or are still to come —
   // not the whole history — and only their stay records.
   const bookings = await getBookingsEndingFrom(cutoff);
-  const stays = await getStays(bookings.filter((b) => b.status === "confirmed").map((b) => b.id));
-  const rows = bookings
-    .filter((b) => b.status === "confirmed" && datePart(b.end) >= cutoff)
-    .map((b) => ({ booking: b, stay: stays.get(b.id) ?? null }));
+  const confirmed = bookings.filter((b) => b.status === "confirmed" && datePart(b.end) >= cutoff);
+  const ids = confirmed.map((b) => b.id);
+  const [stays, payments] = await Promise.all([
+    getStays(ids),
+    ids.length ? getPayments([{ field: "bookingId", in: ids }]) : Promise.resolve([]),
+  ]);
+  const rows = confirmed.map((b) => ({
+    booking: b,
+    stay: stays.get(b.id) ?? null,
+    payment: paymentSummary(b, payments),
+  }));
   return { rows, today: n.date, now: n.dt };
 }
 

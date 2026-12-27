@@ -12,12 +12,16 @@ export default function BookingRow({
   roomNames,
   reply = false,
   received,
+  suggestion,
 }: {
   booking: Booking;
   roomNames: string[];
   reply?: boolean;
   received?: number;
+  /** For transit requests: "Suggested: 302-B · 501 C · G1" or the no-fit line. */
+  suggestion?: string;
 }) {
+  const transit = datePart(b.start) === datePart(b.end);
   const nights = Math.max(1, diffDays(datePart(b.start), datePart(b.end)));
   const guests = b.adults + b.children;
   return (
@@ -30,9 +34,10 @@ export default function BookingRow({
           <span className="block truncate font-semibold">{b.name}</span>
           <span className="mt-0.5 block truncate text-sm text-[#5f6459]">
             {fmtDate(datePart(b.start), "day")} {fmtTime(timePart(b.start))} → {fmtDate(datePart(b.end), "day")} {fmtTime(timePart(b.end))}
-            {" · "}{nights} night{nights === 1 ? "" : "s"} · {guests} guest{guests === 1 ? "" : "s"}
+            {" · "}{transit ? "transit, few hours" : `${nights} night${nights === 1 ? "" : "s"}`} · {guests} guest{guests === 1 ? "" : "s"}
             <span className="text-[#7c5a12]"> · {fatemiLabel(datePart(b.start))}</span>
           </span>
+          {suggestion && <span className="mt-0.5 block truncate text-sm font-medium text-[#3d5c40]">{suggestion}</span>}
         </span>
         <StatusBadge status={b.status} />
       </Link>

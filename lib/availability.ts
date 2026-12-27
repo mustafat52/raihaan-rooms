@@ -1,5 +1,5 @@
 import type { Block, Booking } from "./types";
-import { addDays, datePart } from "./time";
+import { addDays, datePart, fmtDate, fmtTime, timePart } from "./time";
 
 export type Range = { start: string; end: string };
 
@@ -107,4 +107,243 @@ export function dayStatus(roomId: string, date: string, bookings: Booking[], blo
         overlaps(day, { start: addMinutes(b.start, -HOUSEKEEPING_BUFFER_MINUTES), end: addMinutes(b.end, HOUSEKEEPING_BUFFER_MINUTES) }),
     ) || blocks.some((k) => k.roomIds.includes(roomId) && overlaps(day, k));
   return touched ? { kind: "partial" } : { kind: "free" };
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Transit (daytime, few-hours) room recommendations                   */
+/* ------------------------------------------------------------------ */
+
+/** The room facts the recommender needs. AdminRoom satisfies this. */
+export type TransitRoom = {
+  id: string;
+  name: string;
+  floor: string;
+  typeLabel: string;
+  sleeps: number;
+  active: boolean;
+};
+
+export type TransitSuggestion = {
+  room: TransitRoom;
+  /** 1 = best. */
+  rank: number;
+  fitsParty: boolean;
+  /** Plain-English lines: capacity fit, then the surrounding free window. */
+  reasons: string[];
+  needsCleaning: boolean;
+  /** Previous guest's checkout and when the room is ready again (checkout + 2h). */
+  previous?: { label: string; checkout: string; readyAt: string };
+  /** Next guest's arrival and the latest this transit guest may leave (arrival - 2h). */
+  next?: { label: string; arrival: string; leaveBy: string };
+};
+
+export type TransitAlternative = {
+  room: TransitRoom;
+  fitsParty: boolean;
+  /** Why this room cannot take the requested hours. */
+  reason: string;
+  /** What shift would make it work, when one exists. */
+  shift?: string;
+};
+
+export type TransitRecommendations = {
+  suggestions: TransitSuggestion[];
+  /** Only populated when no room is eligible: nearest options and why not. */
+  alternatives: TransitAlternative[];
+};
+
+/** A pending, roomless, same-day request is a transit stay waiting for allotment. */
+export function isTransitRequest(b: Pick<Booking, "status" | "rooms" | "start" | "end">): boolean {
+  return b.status === "pending" && b.rooms.length === 0 && datePart(b.start) === datePart(b.end) && b.end > b.start;
+}
+
+const FLOOR_RANK: Record<string, number> = {
+  "Ground floor": 0,
+  "1st floor": 1,
+  "2nd floor": 2,
+  "3rd floor": 3,
+  "4th floor": 4,
+  "5th floor": 5,
+};
+const floorRank = (floor: string) => FLOOR_RANK[floor] ?? 6;
+
+const when = (dt: string, sameDate: string) =>
+  datePart(dt) === sameDate ? fmtTime(timePart(dt)) : `${fmtDate(datePart(dt), "day")} ${fmtTime(timePart(dt))}`;
+
+/**
+ * Rank free rooms for a few-hours transit stay.
+ *
+ * Order: (1) capacity fit — smallest room that sleeps the party, so larger
+ * rooms stay free; if nothing sleeps the party, largest first with a warning.
+ * (2) Tightest usable surrounding gap (best-fit), so a room that is free all
+ * day remains available for an overnight guest. (3) Ready before
+ * needs-cleaning, lower floor, then the room list order.
+ *
+ * Eligibility is the same rule as confirming: active room, no confirmed
+ * booking within the 2-hour housekeeping buffer on either side, and no
+ * owner-lock overlap. When nothing is eligible, returns the nearest
+ * alternatives with the reason and the shift that would work.
+ */
+export function recommendTransitRooms(input: {
+  rooms: TransitRoom[];
+  bookings: Booking[];
+  blocks: Block[];
+  range: Range;
+  partySize: number;
+  ignoreBookingId?: string;
+  roomStatuses?: Record<string, "ready" | "needs-cleaning">;
+}): TransitRecommendations {
+  const { rooms, bookings, blocks, range, ignoreBookingId } = input;
+  const party = Math.max(1, Math.floor(input.partySize) || 1);
+  const date = datePart(range.start);
+  const confirmed = bookings.filter((b) => b.status === "confirmed" && b.id !== ignoreBookingId);
+
+  type Scored = {
+    suggestion: Omit<TransitSuggestion, "rank">;
+    capacityKey: number;
+    gapMinutes: number;
+    order: number;
+  };
+  const eligible: Scored[] = [];
+  const blocked: { alt: TransitAlternative; bufferOnly: boolean; shiftMinutes: number; order: number }[] = [];
+
+  rooms.forEach((room, order) => {
+    if (!room.active) return;
+    const fitsParty = room.sleeps >= party;
+    const conflicts = findConflicts(room.id, range, bookings, blocks, ignoreBookingId);
+
+    if (conflicts.length > 0) {
+      const bufferOnly = conflicts.every((c) => c.reason === "buffer");
+      let reason: string;
+      let shift: string | undefined;
+      let shiftMinutes = Number.POSITIVE_INFINITY;
+      if (bufferOnly) {
+        const parts: string[] = [];
+        const shifts: string[] = [];
+        for (const c of conflicts) {
+          if (c.earliestArrival) {
+            parts.push(`previous guest leaves ${when(c.end, date)} — housekeeping needs until ${when(c.earliestArrival, date)}`);
+            shifts.push(`arrive from ${when(c.earliestArrival, date)}`);
+            shiftMinutes = Math.min(shiftMinutes, minutes(c.earliestArrival) - minutes(range.start));
+          }
+          if (c.latestCheckout) {
+            parts.push(`next guest arrives ${when(c.start, date)} — housekeeping needs from ${when(c.latestCheckout, date)}`);
+            shifts.push(`leave by ${when(c.latestCheckout, date)}`);
+            shiftMinutes = Math.min(shiftMinutes, minutes(range.end) - minutes(c.latestCheckout));
+          }
+        }
+        reason = `Too close to another booking: ${parts.join("; ")}.`;
+        shift = `Would work if the guest could ${shifts.join(" and ")}.`;
+      } else {
+        const c = conflicts[0];
+        const readyAt = c.kind === "booking" ? addMinutes(c.end, HOUSEKEEPING_BUFFER_MINUTES) : c.end;
+        reason =
+          c.kind === "block"
+            ? `Locked (${c.label}) until ${when(c.end, date)}.`
+            : `Occupied by ${c.label} until ${when(c.end, date)}; ready again ${when(readyAt, date)} after housekeeping.`;
+        shift = `Free from ${when(readyAt, date)}.`;
+        shiftMinutes = Math.max(0, minutes(readyAt) - minutes(range.start));
+      }
+      blocked.push({ alt: { room, fitsParty, reason, shift }, bufferOnly, shiftMinutes, order });
+      return;
+    }
+
+    // Surrounding occupancy: latest thing ending before, earliest starting after.
+    let previous: TransitSuggestion["previous"];
+    let prevReady = "";
+    for (const b of confirmed) {
+      if (!b.rooms.some((r) => r.roomId === room.id) || b.end > range.start) continue;
+      const readyAt = addMinutes(b.end, HOUSEKEEPING_BUFFER_MINUTES);
+      if (!prevReady || readyAt > prevReady) {
+        prevReady = readyAt;
+        previous = { label: b.name, checkout: b.end, readyAt };
+      }
+    }
+    for (const k of blocks) {
+      if (!k.roomIds.includes(room.id) || k.end > range.start) continue;
+      if (!prevReady || k.end > prevReady) {
+        prevReady = k.end;
+        previous = { label: k.reason || "Locked", checkout: k.end, readyAt: k.end };
+      }
+    }
+
+    let next: TransitSuggestion["next"];
+    let nextLimit = "";
+    for (const b of confirmed) {
+      if (!b.rooms.some((r) => r.roomId === room.id) || b.start < range.end) continue;
+      const leaveBy = addMinutes(b.start, -HOUSEKEEPING_BUFFER_MINUTES);
+      if (!nextLimit || leaveBy < nextLimit) {
+        nextLimit = leaveBy;
+        next = { label: b.name, arrival: b.start, leaveBy };
+      }
+    }
+    for (const k of blocks) {
+      if (!k.roomIds.includes(room.id) || k.start < range.end) continue;
+      if (!nextLimit || k.start < nextLimit) {
+        nextLimit = k.start;
+        next = { label: k.reason || "Locked", arrival: k.start, leaveBy: k.start };
+      }
+    }
+
+    // Usable window around the stay, capped so "free for days" ranks last.
+    const windowStart = prevReady ? minutes(prevReady) : minutes(range.start) - 24 * 60;
+    const windowEnd = nextLimit ? minutes(nextLimit) : minutes(range.end) + 24 * 60;
+    const gapMinutes = Math.min(windowEnd - windowStart, 48 * 60);
+
+    const prevSameDay = previous && datePart(previous.readyAt) === date;
+    const nextSameDay = next && datePart(next.arrival) === date;
+    const windowReason =
+      !prevSameDay && !nextSameDay
+        ? "Free all day"
+        : prevSameDay && nextSameDay
+          ? `Ready from ${fmtTime(timePart(previous!.readyAt))} · next arrival ${fmtTime(timePart(next!.arrival))} — leave by ${fmtTime(timePart(next!.leaveBy))}`
+          : prevSameDay
+            ? `Ready from ${fmtTime(timePart(previous!.readyAt))} · no arrival after that today`
+            : `Free until the ${fmtTime(timePart(next!.arrival))} arrival — leave by ${fmtTime(timePart(next!.leaveBy))}`;
+
+    const needsCleaning = input.roomStatuses?.[room.id] === "needs-cleaning";
+    const reasons = [
+      fitsParty
+        ? `Fits party of ${party}`
+        : `Sleeps ${room.sleeps} · party of ${party} — smaller than the party`,
+      windowReason,
+      ...(needsCleaning ? ["Flagged needs cleaning — clean before arrival"] : []),
+    ];
+
+    eligible.push({
+      suggestion: { room, fitsParty, reasons, needsCleaning, previous, next },
+      // Fitting rooms: smallest sufficient first. Non-fitting: largest first.
+      capacityKey: fitsParty ? room.sleeps - party : 100 + (party - room.sleeps),
+      gapMinutes,
+      order,
+    });
+  });
+
+  eligible.sort(
+    (a, b) =>
+      a.capacityKey - b.capacityKey ||
+      a.gapMinutes - b.gapMinutes ||
+      Number(a.suggestion.needsCleaning) - Number(b.suggestion.needsCleaning) ||
+      floorRank(a.suggestion.room.floor) - floorRank(b.suggestion.room.floor) ||
+      a.order - b.order,
+  );
+
+  const suggestions = eligible.map((e, i) => ({ ...e.suggestion, rank: i + 1 }));
+
+  const alternatives =
+    suggestions.length > 0
+      ? []
+      : blocked
+          .sort(
+            (a, b) =>
+              Number(b.bufferOnly) - Number(a.bufferOnly) ||
+              a.shiftMinutes - b.shiftMinutes ||
+              Number(b.alt.fitsParty) - Number(a.alt.fitsParty) ||
+              a.order - b.order,
+          )
+          .slice(0, 3)
+          .map((b) => b.alt);
+
+  return { suggestions, alternatives };
 }

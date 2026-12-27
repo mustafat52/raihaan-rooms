@@ -4,9 +4,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isValidDate, isValidDT, isValidMonth, addDays, diffDays } from "../.test-build/time.js";
-import { overlaps, findConflicts, staysTooClose, dayStatus } from "../.test-build/availability.js";
+import { overlaps, findConflicts, staysTooClose, dayStatus, isTransitRequest, recommendTransitRooms } from "../.test-build/availability.js";
 import { roomBusy, roomAvailability, nightOccupied, rangeHasOccupiedNight } from "../.test-build/public-pricing.js";
-import { paymentSummary } from "../.test-build/payments.js";
+import { paymentSummary, paymentLine } from "../.test-build/payments.js";
+import { validateEnquiry, enquiryIsValid } from "../.test-build/enquiry-validation.js";
 import { stayNights, quote } from "../.test-build/pricing.js";
 import { monthStats } from "../.test-build/stats.js";
 
@@ -137,4 +138,168 @@ test("calendar day status shows housekeeping turnaround on both sides", () => {
   assert.equal(dayStatus("room-1", "2026-01-08", [b], []).kind, "partial");
   assert.equal(dayStatus("room-1", "2026-01-09", [b], []).kind, "booked");
   assert.equal(dayStatus("room-1", "2026-01-10", [b], []).kind, "partial");
+});
+
+
+/* Transit room recommendations */
+
+const troom = (over) => ({
+  id: "r", name: "Room R", floor: "3rd floor", typeLabel: "Single Room",
+  sleeps: 2, active: true, ...over,
+});
+const transitRange = { start: "2026-02-10T10:00", end: "2026-02-10T14:00" };
+
+test("transit detection: pending, roomless, same-day only", () => {
+  assert.equal(isTransitRequest(booking({ status: "pending", rooms: [], start: "2026-02-10T10:00", end: "2026-02-10T14:00" })), true);
+  assert.equal(isTransitRequest(booking({ status: "pending", rooms: [{ roomId: "room-1", amount: null }], start: "2026-02-10T10:00", end: "2026-02-10T14:00" })), false);
+  assert.equal(isTransitRequest(booking({ status: "pending", rooms: [], start: "2026-02-10T10:00", end: "2026-02-11T10:00" })), false);
+  assert.equal(isTransitRequest(booking({ status: "confirmed", rooms: [], start: "2026-02-10T10:00", end: "2026-02-10T14:00" })), false);
+});
+
+test("transit ranking: smallest room that fits the party first", () => {
+  const rooms = [
+    troom({ id: "big", name: "Room Big", sleeps: 6, floor: "Ground floor" }),
+    troom({ id: "mid", name: "Room Mid", sleeps: 4 }),
+    troom({ id: "small", name: "Room Small", sleeps: 2, floor: "5th floor" }),
+  ];
+  const rec = recommendTransitRooms({ rooms, bookings: [], blocks: [], range: transitRange, partySize: 2 });
+  assert.deepEqual(rec.suggestions.map((x) => x.room.id), ["small", "mid", "big"]);
+  assert.equal(rec.suggestions[0].rank, 1);
+  assert.match(rec.suggestions[0].reasons.join(" "), /Fits party of 2/);
+  assert.match(rec.suggestions[0].reasons.join(" "), /Free all day/);
+});
+
+test("transit ranking: tight surrounding gap beats free-all-day room", () => {
+  const rooms = [troom({ id: "open", name: "Room Open" }), troom({ id: "snug", name: "Room Snug" })];
+  // Snug: previous guest out 07:40 (ready 09:40), next arrival 18:30 (leave by 16:30).
+  const bookings = [
+    booking({ id: "p", start: "2026-02-09T20:00", end: "2026-02-10T07:40", rooms: [{ roomId: "snug", amount: 1000 }] }),
+    booking({ id: "n", start: "2026-02-10T18:30", end: "2026-02-11T09:00", rooms: [{ roomId: "snug", amount: 1000 }] }),
+  ];
+  const rec = recommendTransitRooms({ rooms, bookings, blocks: [], range: transitRange, partySize: 2 });
+  assert.deepEqual(rec.suggestions.map((x) => x.room.id), ["snug", "open"]);
+  assert.match(rec.suggestions[0].reasons.join(" "), /Ready from 9:40 am/);
+  assert.match(rec.suggestions[0].reasons.join(" "), /next arrival 6:30 pm/);
+  assert.equal(rec.suggestions[0].previous.readyAt, "2026-02-10T09:40");
+  assert.equal(rec.suggestions[0].next.leaveBy, "2026-02-10T16:30");
+});
+
+test("transit eligibility: 2h buffer both directions, exactly 2h allowed, locks and inactive excluded", () => {
+  const rooms = [
+    troom({ id: "exact", name: "Room Exact" }),
+    troom({ id: "close", name: "Room Close" }),
+    troom({ id: "locked", name: "Room Locked" }),
+    troom({ id: "off", name: "Room Off", active: false }),
+  ];
+  const bookings = [
+    // Exact: out 08:00 -> ready 10:00 = transit start; next in 16:00 -> leave by 14:00 = transit end.
+    booking({ id: "a", start: "2026-02-09T20:00", end: "2026-02-10T08:00", rooms: [{ roomId: "exact", amount: 1 }] }),
+    booking({ id: "b", start: "2026-02-10T16:00", end: "2026-02-11T09:00", rooms: [{ roomId: "exact", amount: 1 }] }),
+    // Close: out 08:01 -> ready 10:01, one minute too late.
+    booking({ id: "c", start: "2026-02-09T20:00", end: "2026-02-10T08:01", rooms: [{ roomId: "close", amount: 1 }] }),
+  ];
+  const blocks = [{ id: "k", roomIds: ["locked"], start: "2026-02-10T12:00", end: "2026-02-10T13:00", reason: "Painting", createdAt: "" }];
+  const rec = recommendTransitRooms({ rooms, bookings, blocks, range: transitRange, partySize: 2 });
+  assert.deepEqual(rec.suggestions.map((x) => x.room.id), ["exact"]);
+});
+
+test("transit ranking: party larger than every room still shows largest with warning", () => {
+  const rooms = [troom({ id: "s", sleeps: 2 }), troom({ id: "l", sleeps: 4 }), troom({ id: "m", sleeps: 3 })];
+  const rec = recommendTransitRooms({ rooms, bookings: [], blocks: [], range: transitRange, partySize: 7 });
+  assert.deepEqual(rec.suggestions.map((x) => x.room.id), ["l", "m", "s"]);
+  assert.equal(rec.suggestions[0].fitsParty, false);
+  assert.match(rec.suggestions[0].reasons.join(" "), /smaller than the party/);
+});
+
+test("transit: no eligible room returns nearest alternatives with shifts", () => {
+  const rooms = [troom({ id: "buf", name: "Room Buf" }), troom({ id: "occ", name: "Room Occ" })];
+  const bookings = [
+    // Buffer-only: out 08:30 -> ready 10:30, transit wants 10:00.
+    booking({ id: "a", start: "2026-02-09T20:00", end: "2026-02-10T08:30", rooms: [{ roomId: "buf", amount: 1 }] }),
+    // Occupied through the transit hours.
+    booking({ id: "b", name: "In House Guest", start: "2026-02-10T09:00", end: "2026-02-10T15:00", rooms: [{ roomId: "occ", amount: 1 }] }),
+  ];
+  const rec = recommendTransitRooms({ rooms, bookings, blocks: [], range: transitRange, partySize: 2 });
+  assert.equal(rec.suggestions.length, 0);
+  assert.equal(rec.alternatives[0].room.id, "buf");
+  assert.match(rec.alternatives[0].shift, /arrive from 10:30 am/);
+  assert.match(rec.alternatives[1].reason, /Occupied by In House Guest/);
+  assert.match(rec.alternatives[1].shift, /Free from 5:00 pm/);
+});
+
+test("transit ranking: ready room beats needs-cleaning at equal fit and gap", () => {
+  const rooms = [troom({ id: "dirty", floor: "Ground floor" }), troom({ id: "clean", floor: "5th floor" })];
+  const rec = recommendTransitRooms({
+    rooms, bookings: [], blocks: [], range: transitRange, partySize: 2,
+    roomStatuses: { dirty: "needs-cleaning" },
+  });
+  assert.deepEqual(rec.suggestions.map((x) => x.room.id), ["clean", "dirty"]);
+  assert.match(rec.suggestions[1].reasons.join(" "), /needs cleaning/);
+});
+
+test("staff payment line: paid, part-paid, due and unpriced", () => {
+  const paid = booking({ rooms: [{ roomId: "room-1", amount: 9000 }], advance: 4000 });
+  const entry = { id: "p1", bookingId: "x", amount: 5000, date: "2026-01-06", method: "UPI", note: "", createdAt: "", updatedAt: "" };
+  assert.equal(paymentLine(paymentSummary(paid, [entry])), "Paid in full · ₹9,000");
+  assert.equal(
+    paymentLine(paymentSummary(paid, [])),
+    "Given for ₹9,000 · Received ₹4,000 · Balance ₹5,000",
+  );
+  assert.equal(
+    paymentLine(paymentSummary({ ...paid, advance: 0 }, [])),
+    "Given for ₹9,000 · Received ₹0 · Balance ₹9,000",
+  );
+  // Any unpriced room: never present a partial total as the full bill.
+  const partly = booking({ advance: 1000, rooms: [{ roomId: "a", amount: 5000 }, { roomId: "b", amount: null }] });
+  assert.equal(paymentLine(paymentSummary(partly, [])), "Price not set yet · Received ₹1,000");
+  assert.equal(paymentLine(paymentSummary({ ...partly, advance: 0 }, [])), "Price not set yet");
+});
+
+const enquiry = (over) => ({
+  name: "Fatema Merchant", phone: "+91 98765 43210", its: "12345678", city: "Surat",
+  daytime: false, checkIn: "2026-02-10", checkOut: "2026-02-12",
+  arrival: "09:40", departure: "18:05", adults: 2, children: 0,
+  roomCount: 1, notes: "Nothing", ...over,
+});
+
+test("enquiry: complete overnight and daytime enquiries pass, 0 children is valid", () => {
+  assert.equal(enquiryIsValid(enquiry({})), true);
+  // Notes are the one optional field.
+  assert.equal(enquiryIsValid(enquiry({ notes: "" })), true);
+  assert.equal(enquiryIsValid(enquiry({ notes: "   " })), true);
+  assert.equal(enquiryIsValid(enquiry({
+    daytime: true, checkOut: "2026-02-10", arrival: "10:00", departure: "14:00", roomCount: 0,
+  })), true);
+});
+
+test("enquiry: everything except notes is required", () => {
+  for (const [over, field] of [
+    [{ name: " " }, "name"],
+    [{ phone: "12345" }, "phone"],
+    [{ phone: "" }, "phone"],
+    [{ its: "" }, "its"],
+    [{ its: "1234567" }, "its"],
+    [{ its: "123456789" }, "its"],
+    [{ its: "1234abcd" }, "its"],
+    [{ city: "  " }, "city"],
+    [{ adults: undefined }, "guests"],
+    [{ children: undefined }, "guests"],
+    [{ adults: 0 }, "guests"],
+    [{ children: -1 }, "guests"],
+    [{ checkIn: "" }, "dates"],
+    [{ checkOut: "2026-02-10" }, "dates"],
+    [{ arrival: "" }, "times"],
+    [{ departure: "" }, "times"],
+    [{ roomCount: 0 }, "rooms"],
+  ]) {
+    assert.ok(validateEnquiry(enquiry(over))[field], `${field} should be required: ${JSON.stringify(over)}`);
+  }
+});
+
+test("enquiry: daytime needs chosen hours within 12 hours, but no room", () => {
+  const day = { daytime: true, checkOut: "2026-02-10", roomCount: 0 };
+  assert.ok(validateEnquiry(enquiry({ ...day, arrival: "", departure: "" })).times);
+  assert.ok(validateEnquiry(enquiry({ ...day, arrival: "14:00", departure: "10:00" })).times);
+  assert.ok(validateEnquiry(enquiry({ ...day, arrival: "06:00", departure: "19:00" })).times);
+  assert.equal(validateEnquiry(enquiry({ ...day, arrival: "10:00", departure: "14:00" })).rooms, undefined);
 });

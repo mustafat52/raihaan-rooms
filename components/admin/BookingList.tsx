@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { Check, MessageCircle, Pencil, Search, X } from "lucide-react";
-import type { Booking, Payment } from "@/lib/types";
+import type { Block, Booking, Payment } from "@/lib/types";
+import type { AdminRoom } from "@/lib/data";
+import { isTransitRequest, recommendTransitRooms } from "@/lib/availability";
 import { setBookingStatus } from "@/app/admin/actions";
 import { datePart, diffDays, fmtDate, fmtTime, money, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
@@ -47,12 +49,18 @@ export default function BookingList({
   roomNames,
   today,
   initial,
+  rooms = [],
+  blocks = [],
+  roomStatuses = {},
 }: {
   bookings: Booking[];
   payments: Payment[];
   roomNames: Record<string, string>;
   today: string;
   initial: FilterKey;
+  rooms?: AdminRoom[];
+  blocks?: Block[];
+  roomStatuses?: Record<string, "ready" | "needs-cleaning">;
 }) {
   const [filter, setFilter] = useState<FilterKey>(initial);
   const [q, setQ] = useState("");
@@ -142,6 +150,23 @@ export default function BookingList({
           {list.map((b) => {
             const names = b.rooms.map((r) => roomNames[r.roomId] ?? r.roomId);
             const nights = Math.max(1, diffDays(datePart(b.start), datePart(b.end)));
+            const transit = isTransitRequest(b);
+            const suggestion = transit
+              ? (() => {
+                  const rec = recommendTransitRooms({
+                    rooms,
+                    bookings,
+                    blocks,
+                    range: { start: b.start, end: b.end },
+                    partySize: b.adults + b.children,
+                    ignoreBookingId: b.id,
+                    roomStatuses,
+                  });
+                  return rec.suggestions.length
+                    ? `Suggested: ${rec.suggestions.slice(0, 3).map((x) => x.room.name.replace(/^Room\s+/i, "")).join(" · ")}`
+                    : "No room fits these hours — open for nearest options";
+                })()
+              : null;
             const { total, received, balance } = paymentSummary(b, payments);
             return (
               <li
@@ -159,12 +184,13 @@ export default function BookingList({
                     <p className="truncate text-base font-semibold">{b.name}</p>
                     <StatusBadge status={b.status} />
                   </div>
-                  <p className="mt-0.5 truncate text-sm font-medium text-[#34382f]">{names.length ? names.join(", ") : "Room to be allotted"}</p>
+                  <p className="mt-0.5 truncate text-sm font-medium text-[#34382f]">{names.length ? names.join(", ") : transit ? "Transit · room to be allotted" : "Room to be allotted"}</p>
+                  {suggestion && <p className="mt-0.5 truncate text-sm font-medium text-[#3d5c40]">{suggestion}</p>}
                   <p className="mt-1 text-sm">
                     <span>
                       {fmtDate(datePart(b.start), "day")}, {fmtTime(timePart(b.start))} → {fmtDate(datePart(b.end), "day")},{" "}
                       {fmtTime(timePart(b.end))}
-                      <span className="text-[#5f6459]"> · {nights} night{nights === 1 ? "" : "s"}</span>
+                      <span className="text-[#5f6459]"> · {transit ? "transit, few hours" : `${nights} night${nights === 1 ? "" : "s"}`}</span>
                     </span>
                   </p>
                   <p className="text-xs text-[#7c5a12]">
@@ -182,10 +208,11 @@ export default function BookingList({
                       )}
                     </p>
                   ) : (
-                    b.status !== "cancelled" && <p className="mt-1 text-sm font-medium text-[#8f3d31]">No price set yet</p>
+                    b.status !== "cancelled" &&
+                    !transit && <p className="mt-1 text-sm font-medium text-[#8f3d31]">No price set yet</p>
                   )}
                 </Link>
-                <div className="mt-3 flex gap-2 [&>*]:flex-1 [&>*]:!px-2 sm:[&>*]:flex-none sm:[&>*]:!px-5">
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:[&>*]:flex-none sm:[&>*]:!px-5">
                   {b.phone && (
                     <a
                       href={waLink(b.phone, replyText(b, names, received))}

@@ -6,7 +6,7 @@ import { MessageCircle, Trash2 } from "lucide-react";
 import type { AdminRoom } from "@/lib/data";
 import type { Block, Booking, BookingStatus, Payment, RateRule } from "@/lib/types";
 import { deleteBooking, saveBooking } from "@/app/admin/actions";
-import { findConflicts } from "@/lib/availability";
+import { findConflicts, isTransitRequest, recommendTransitRooms } from "@/lib/availability";
 import { quote } from "@/lib/pricing";
 import { addDays, datePart, fmtDT, fmtTime, joinDT, money, timePart } from "@/lib/time";
 import { receivedFor } from "@/lib/payments";
@@ -32,6 +32,7 @@ export default function BookingEditor({
   payments = [],
   prefill,
   today,
+  roomStatuses = {},
 }: {
   rooms: AdminRoom[];
   bookings: Booking[];
@@ -41,6 +42,7 @@ export default function BookingEditor({
   payments?: Payment[];
   prefill?: Prefill;
   today: string;
+  roomStatuses?: Record<string, "ready" | "needs-cleaning">;
 }) {
   const router = useRouter();
   const [saving, startSave] = useTransition();
@@ -67,6 +69,10 @@ export default function BookingEditor({
     Object.fromEntries((booking?.rooms ?? []).map((r) => [r.roomId, r.amount == null ? "" : String(r.amount)])),
   );
   const touched = useRef(new Set<string>(booking ? booking.rooms.map((r) => r.roomId) : []));
+  // A transit request arrives roomless; the agreed few-hours charge is typed
+  // by hand and kept when the owner switches between suggested rooms.
+  const [transitCharge, setTransitCharge] = useState("");
+  const wasTransit = booking ? isTransitRequest(booking) : false;
 
   // No standard times: a new booking starts with blank times and the exact
   // arrival/departure must be entered. Existing bookings keep stored times.
@@ -84,7 +90,27 @@ export default function BookingEditor({
     );
   }, [rooms, validRange, start, end, bookings, blocks, rules, booking?.id]);
 
+  const isTransit = wasTransit && validRange && datePart(start) === datePart(end);
+  const recommendations = useMemo(
+    () =>
+      isTransit
+        ? recommendTransitRooms({
+            rooms,
+            bookings,
+            blocks,
+            range: { start, end },
+            partySize: (Number(adults) || 0) + (Number(children) || 0),
+            ignoreBookingId: booking?.id,
+            roomStatuses,
+          })
+        : null,
+    [isTransit, rooms, bookings, blocks, start, end, adults, children, booking?.id, roomStatuses],
+  );
+  const pickedConflict = picked.some((id) => info[id]?.conflict);
+
   const amountOf = (id: string): number | null => {
+    // Never auto-fill a nightly rate for a few-hours transit stay.
+    if (isTransit) return transitCharge === "" ? null : Number(transitCharge);
     if (touched.current.has(id)) {
       const v = manual[id];
       return v === "" || v == null ? null : Number(v);
@@ -94,7 +120,16 @@ export default function BookingEditor({
   const total = picked.reduce((s, id) => s + (amountOf(id) ?? 0), 0);
 
   function toggle(id: string) {
+    if (isTransit) {
+      // One room for a transit stay: picking another replaces the first.
+      setPicked((p) => (p.includes(id) ? [] : [id]));
+      return;
+    }
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  }
+
+  function useSuggestedRoom(id: string) {
+    setPicked([id]);
   }
 
   function submit(e: React.FormEvent) {
@@ -203,7 +238,11 @@ export default function BookingEditor({
             <input id="d-in" type="date" className={field} value={inDate} required
               onChange={(e) => {
                 setInDate(e.target.value);
-                if (e.target.value && (!outDate || outDate <= e.target.value)) setOutDate(addDays(e.target.value, 1));
+                if (!e.target.value) return;
+                // A transit request stays same-day unless the owner
+                // deliberately changes the check-out date below.
+                if (wasTransit && outDate === inDate) setOutDate(e.target.value);
+                else if (!outDate || outDate < e.target.value) setOutDate(addDays(e.target.value, 1));
               }} />
             {inDate && <p className="mt-1 text-xs text-[#7c5a12]">{fatemiLabel(inDate)}</p>}
           </div>
@@ -240,6 +279,74 @@ export default function BookingEditor({
         <p className="mb-3 text-sm text-[#5f6459]">
           {validRange ? "Rooms already taken for these dates and times are marked." : "Choose the dates and exact times first to see which rooms are free."}
         </p>
+
+        {isTransit && recommendations && (
+          <div className="mb-5">
+            <h3 className="text-base font-semibold">Suggested rooms for this transit request</h3>
+            <p className="mt-0.5 text-sm text-[#5f6459]">
+              Ranked for {fmtTime(inTime)} to {fmtTime(outTime)} · {(Number(adults) || 0) + (Number(children) || 0)} guest
+              {(Number(adults) || 0) + (Number(children) || 0) === 1 ? "" : "s"}. Smallest room that fits first, keeping all-day-free
+              rooms for overnight guests. Pick one, enter the agreed transit charge, then set the status to Confirmed.
+            </p>
+            {recommendations.suggestions.length > 0 ? (
+              <ol className="ops-register mt-3">
+                {recommendations.suggestions.map((sug) => {
+                  const selected = picked.includes(sug.room.id);
+                  return (
+                    <li
+                      key={sug.room.id}
+                      className={`grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3 py-3 sm:grid-cols-[2rem_minmax(0,1fr)_auto] ${
+                        selected ? "bg-[#eef0e6]" : "bg-[#fffdf7]"
+                      } ${sug.rank > 3 ? "opacity-90" : ""}`}
+                    >
+                      <span className="text-sm font-bold tabular-nums text-[#7a7e72]">{sug.rank}</span>
+                      <span className="min-w-0">
+                        <span className="block font-semibold">
+                          {sug.room.name.replace(/^Room\s+/i, "")}
+                          <span className="ml-2 text-sm font-normal text-[#5f6459]">
+                            {sug.room.typeLabel} · {sug.room.floor} · sleeps {sug.room.sleeps}
+                          </span>
+                        </span>
+                        <span className={`mt-0.5 block text-sm ${sug.fitsParty ? "text-[#5f6459]" : "font-medium text-[#8f3d31]"}`}>
+                          {sug.reasons.join(" · ")}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => useSuggestedRoom(sug.room.id)}
+                        aria-pressed={selected}
+                        className={`col-start-2 min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold sm:col-start-auto ${
+                          selected
+                            ? "border-[#3d5c40] bg-[#3d5c40] text-white"
+                            : "border-[#3d5c40] bg-white text-[#3d5c40] hover:bg-[#eef0e6]"
+                        }`}
+                      >
+                        {selected ? "Selected" : "Use this room"}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <div className="mt-3 rounded-lg border border-[#d8a99d] bg-[#f7e9e4] px-4 py-3">
+                <p className="font-semibold text-[#8f3d31]">No room fits these hours.</p>
+                <p className="mt-0.5 text-sm text-[#5f6459]">Nearest options, and what would have to change:</p>
+                <ul className="mt-2 space-y-2">
+                  {recommendations.alternatives.map((alt) => (
+                    <li key={alt.room.id} className="text-sm">
+                      <b>{alt.room.name.replace(/^Room\s+/i, "")}</b>
+                      <span className="text-[#5f6459]"> · {alt.room.typeLabel} · {alt.room.floor} · sleeps {alt.room.sleeps}</span>
+                      <span className="block">{alt.reason}</span>
+                      {alt.shift && <span className="block font-medium">{alt.shift}</span>}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-sm text-[#5f6459]">Change the times above and the suggestions will update.</p>
+              </div>
+            )}
+            <p className="mt-3 text-sm text-[#5f6459]">All rooms, for manual choice:</p>
+          </div>
+        )}
         <ul className="ops-register">
           {rooms.map((r) => {
             const on = picked.includes(r.id);
@@ -248,7 +355,7 @@ export default function BookingEditor({
             return (
               <li key={r.id} className={`px-3 py-2.5 ${on ? "bg-[#eef0e6]" : "bg-[#fffdf7]"} ${taken && !on ? "opacity-70" : ""}`}>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3">
-                  <input type="checkbox" className="h-5 w-5 accent-[#3d5c40]" checked={on} disabled={taken && !on && status === "confirmed"} onChange={() => toggle(r.id)} />
+                  <input type="checkbox" className="h-5 w-5 accent-[#3d5c40]" checked={on} disabled={!on && (isTransit ? taken || !r.active : taken && status === "confirmed")} onChange={() => toggle(r.id)} />
                   <span className="flex-1">
                     <span className="block font-medium">
                       {r.name} {!r.active && <span className="text-xs text-[#5f6459]">(switched off)</span>}
@@ -281,14 +388,19 @@ export default function BookingEditor({
                       min={0}
                       inputMode="numeric"
                       className="min-h-11 w-32 rounded-lg border border-[#c9bfa6] px-3 py-2 text-base tabular-nums focus:border-[#3d5c40] focus:outline-none focus:ring-2 focus:ring-[#3d5c40]/25"
-                      value={touched.current.has(r.id) ? manual[r.id] ?? "" : i?.auto ?? ""}
-                      placeholder="Not set"
+                      value={isTransit ? transitCharge : touched.current.has(r.id) ? manual[r.id] ?? "" : i?.auto ?? ""}
+                      placeholder={isTransit ? "Transit charge" : "Not set"}
                       onChange={(e) => {
+                        if (isTransit) {
+                          setTransitCharge(e.target.value);
+                          return;
+                        }
                         touched.current.add(r.id);
                         setManual((m) => ({ ...m, [r.id]: e.target.value }));
                       }}
                     />
-                    {touched.current.has(r.id) && i?.auto != null && (
+                    {isTransit && <span className="text-xs text-[#5f6459]">Enter the agreed transit charge.</span>}
+                    {!isTransit && touched.current.has(r.id) && i?.auto != null && (
                       <button
                         type="button"
                         className="text-xs underline underline-offset-2"
@@ -315,7 +427,16 @@ export default function BookingEditor({
           <span className="text-2xl font-semibold tabular-nums">{picked.length === 0 ? "—" : total > 0 ? money(total) : "Not priced"}</span>
         </div>
         {picked.length > 0 && total === 0 && (
-          <p className="text-sm text-[#8f3d31]">No price is set for the chosen room(s) yet. Type an amount above, or set prices on the Prices page.</p>
+          <p className="text-sm text-[#8f3d31]">
+            {isTransit
+              ? "Enter the agreed transit charge above before confirming."
+              : "No price is set for the chosen room(s) yet. Type an amount above, or set prices on the Prices page."}
+          </p>
+        )}
+        {status === "confirmed" && pickedConflict && (
+          <p role="alert" className="text-sm font-medium text-[#8f3d31]">
+            A chosen room clashes with another booking or lock for these times, including the 2-hour housekeeping gap. Pick a free room or change the times.
+          </p>
         )}
         {total > 0 && received > total && (
           <p role="alert" className="text-sm text-[#8f3d31]">Money received is more than the total — check the amounts before saving.</p>
@@ -373,7 +494,7 @@ export default function BookingEditor({
               {total > 0 && advance > 0 && ` · ${money(Math.max(0, total - received))} due`}
             </p>
           )}
-          <button type="submit" disabled={saving || (picked.length === 0 && status === "confirmed") || (total > 0 && received > total)} className={`${btnDark} flex-1`}>
+          <button type="submit" disabled={saving || (picked.length === 0 && status === "confirmed") || (status === "confirmed" && pickedConflict) || (total > 0 && received > total)} className={`${btnDark} flex-1`}>
             {saving ? "Saving..." : status === "confirmed" ? "Save and lock rooms" : "Save"}
           </button>
         </div>

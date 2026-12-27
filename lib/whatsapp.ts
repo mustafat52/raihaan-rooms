@@ -51,9 +51,8 @@ export function buildMessage(b: BookingRequest): string {
           line("Arrival time", b.arrival ? fmtTime(b.arrival) : ""),
           line("Check-out time", b.departure ? fmtTime(b.departure) : ""),
         ]),
-    `Guests: ${b.adults} adult${b.adults === 1 ? "" : "s"}${
-      b.children ? `, ${b.children} child${b.children === 1 ? "" : "ren"}` : ""
-    }`,
+    // Children is a required explicit choice, so 0 is stated too.
+    `Guests: ${b.adults} adult${b.adults === 1 ? "" : "s"}, ${b.children} child${b.children === 1 ? "" : "ren"}`,
     "",
     "*Rooms*",
     ...(b.daytime ? ["Room to be allotted by the owner"] : []),

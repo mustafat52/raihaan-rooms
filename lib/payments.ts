@@ -31,6 +31,24 @@ export function paymentSummary(booking: Booking, payments: Payment[]) {
   return { total, received, balance, status };
 }
 
+export type PaymentSummary = ReturnType<typeof paymentSummary>;
+
+export const paymentStatusLabel = (status: PaymentStatus): string =>
+  status === "paid" ? "Paid" : status === "part-paid" ? "Part-paid" : status === "due" ? "Due" : "Price not set yet";
+
+const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+/** One compact, read-only line for staff rows: what the room was given for, received, and balance. */
+export function paymentLine(summary: PaymentSummary): string {
+  if (summary.total == null || summary.balance == null) {
+    return summary.received > 0
+      ? `Price not set yet · Received ${inr(summary.received)}`
+      : "Price not set yet";
+  }
+  if (summary.status === "paid") return `Paid in full · ${inr(summary.total)}`;
+  return `Given for ${inr(summary.total)} · Received ${inr(summary.received)} · Balance ${inr(summary.balance)}`;
+}
+
 export const paymentsByBooking = (payments: Payment[]) => {
   const map = new Map<string, Payment[]>();
   for (const p of payments) map.set(p.bookingId, [...(map.get(p.bookingId) ?? []), p]);

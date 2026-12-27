@@ -4,6 +4,7 @@ import { getRooms, getRules } from "@/lib/data";
 import { quote } from "@/lib/pricing";
 import { addDays, diffDays, isValidDate, newId, todayIST } from "@/lib/time";
 import { sendEnquiryEmail } from "@/lib/enquiry-email";
+import { validateEnquiry } from "@/lib/enquiry-validation";
 import type { Booking } from "@/lib/types";
 
 // The booking form on the public site posts here, so each WhatsApp request also lands in the
@@ -36,19 +37,38 @@ export async function POST(req: Request) {
   const all = await getRooms();
   const rooms = roomIds.filter((id) => all.some((r) => r.id === id && r.active)).slice(0, 12);
 
-  const phoneDigits = phone.replace(/\D/g, "").length;
-  if (name.length < 2 || phoneDigits < 10 || phoneDigits > 15) {
-    return NextResponse.json({ ok: false, error: "Name and phone are needed." }, { status: 400 });
-  }
   const its = clean(body.its, 12).replace(/\s/g, "");
-  if (its && !/^\d{8}$/.test(its)) {
-    return NextResponse.json({ ok: false, error: "Check the ITS number." }, { status: 400 });
-  }
+  const city = clean(body.city, 60);
+  const guestNotes = clean(body.notes, 500);
   const arrival = clean(body.arrival, 5);
   const departure = clean(body.departure, 5);
   const timeOk = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
   // Daytime only: a few hours on one date, no room chosen. The owner allots a room.
-  const daytime = body.daytime === true;
+  // Stay type itself is required: it must arrive as an explicit boolean.
+  if (typeof body.daytime !== "boolean") {
+    return NextResponse.json({ ok: false, error: "Choose the type of stay." }, { status: 400 });
+  }
+  const daytime = body.daytime;
+  // Nothing on the enquiry form is optional — same checks as the browser.
+  const errors = validateEnquiry({
+    name,
+    phone,
+    its,
+    city,
+    daytime,
+    checkIn,
+    checkOut,
+    arrival,
+    departure,
+    adults: body.adults,
+    children: body.children,
+    roomCount: daytime ? 0 : rooms.length,
+    notes: guestNotes,
+  });
+  const firstError = Object.values(errors)[0];
+  if (firstError) {
+    return NextResponse.json({ ok: false, error: firstError, errors }, { status: 400 });
+  }
   if (
     !isValidDate(checkIn) ||
     !isValidDate(checkOut) ||
@@ -75,7 +95,7 @@ export async function POST(req: Request) {
 
   const notes = [
     daytime ? `Daytime only, no overnight stay: ${arrival} to ${departure}. Room to be allotted.` : `Arrival ${arrival}, check-out ${departure}.`,
-    clean(body.notes, 500),
+    guestNotes,
   ].filter(Boolean).join(" ");
   const rules = await getRules();
   const now = new Date().toISOString();
@@ -86,7 +106,7 @@ export async function POST(req: Request) {
     name,
     phone,
     its,
-    city: clean(body.city, 60),
+    city,
     // Priced from the owner's price list, so the amounts are ready when the owner opens the request.
     rooms: daytime
       ? []
@@ -97,8 +117,8 @@ export async function POST(req: Request) {
     // Exact guest-chosen times, stored as given — never substituted.
     start: `${checkIn}T${arrival}`,
     end: daytime ? `${checkIn}T${departure}` : `${checkOut}T${departure}`,
-    adults: Math.min(50, Math.max(1, Number(body.adults) || 1)),
-    children: Math.min(50, Math.max(0, Number(body.children) || 0)),
+    adults: body.adults as number,
+    children: body.children as number,
     advance: 0,
     notes,
     createdAt: now,
@@ -137,7 +157,7 @@ export async function POST(req: Request) {
     rooms: daytime ? [] : selectedRooms,
     estimates: daytime ? [] : estimates,
     total: daytime ? null : total,
-    notes: clean(body.notes, 500),
+    notes: guestNotes,
   });
 
   return NextResponse.json({ ok: true });

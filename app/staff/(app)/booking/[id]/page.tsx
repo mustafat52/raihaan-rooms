@@ -3,10 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MessageCircle, Phone } from "lucide-react";
 import { db } from "@/lib/db";
-import { getRooms } from "@/lib/data";
+import { getPayments, getRooms } from "@/lib/data";
+import { paymentStatusLabel, paymentSummary } from "@/lib/payments";
 import { emptyStay, staffCanSee } from "@/lib/staff-data";
 import { waLink } from "@/lib/admin-utils";
-import { fmtDT } from "@/lib/time";
+import { fmtDT, money } from "@/lib/time";
 import type { Booking, Stay } from "@/lib/types";
 import StayEditor from "@/components/staff/StayEditor";
 
@@ -17,11 +18,17 @@ export default async function StaffBooking({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const booking = await db.get<Booking>("bookings", id);
   if (!booking || booking.status !== "confirmed" || !staffCanSee(booking)) notFound();
-  const [stay, rooms] = await Promise.all([db.get<Stay>("stays", id), getRooms()]);
+  const [stay, rooms, payments] = await Promise.all([
+    db.get<Stay>("stays", id),
+    getRooms(),
+    getPayments([{ field: "bookingId", eq: id }]),
+  ]);
+  const payment = paymentSummary(booking, payments);
   const names = Object.fromEntries(rooms.map((r) => [r.id, r.name]));
   const tel = booking.phone.replace(/[^\d+]/g, "");
 
-  // Only what staff need. Prices and payments are not sent to this app.
+  // Read-only for staff: what the room(s) were given for, received and balance.
+  // Payment entries themselves (methods, notes, dates) stay admin-only.
   return (
     <>
       <Link href="/staff" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#454a40]"><ArrowLeft size={16} aria-hidden /> Back</Link>
@@ -35,6 +42,45 @@ export default async function StaffBooking({ params }: { params: Promise<{ id: s
         {booking.city && <p><span className="block text-xs font-semibold uppercase tracking-[0.07em] text-[#7a7e72]">From</span>{booking.city}</p>}
         {booking.notes && <p className="sm:col-span-2"><span className="block text-xs font-semibold uppercase tracking-[0.07em] text-[#7a7e72]">Notes</span>{booking.notes}</p>}
       </div>
+
+      <section aria-labelledby="staff-payment" className="mt-4 rounded-lg border border-[#d9d1bf] bg-[#fffdf7] p-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="staff-payment" className="text-lg">Payment</h2>
+          <span className={`ops-status ${payment.balance ? "text-[#8f3d31]" : payment.status === "paid" ? "text-[#3d5c40]" : "text-[#7c5a12]"}`}>
+            {paymentStatusLabel(payment.status)}
+          </span>
+        </div>
+        {booking.rooms.length > 1 && (
+          <ul className="mt-3 divide-y divide-[#e3dbc8] border-y border-[#e3dbc8]">
+            {booking.rooms.map((r) => (
+              <li key={r.roomId} className="flex items-baseline justify-between gap-3 py-2 text-[15px]">
+                <span>{names[r.roomId] ?? r.roomId}</span>
+                <span className="font-semibold tabular-nums">{r.amount == null ? "Price not set yet" : money(r.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <dl className="mt-3 grid grid-cols-3 divide-x divide-[#e3dbc8]">
+          <div className="pr-3">
+            <dt className="text-[11px] font-bold uppercase tracking-[0.07em] text-[#5f6459]">Given for</dt>
+            <dd className="mt-1 text-lg font-semibold leading-tight tabular-nums">{payment.total == null ? "Not set yet" : money(payment.total)}</dd>
+          </div>
+          <div className="px-3">
+            <dt className="text-[11px] font-bold uppercase tracking-[0.07em] text-[#5f6459]">Received</dt>
+            <dd className="mt-1 text-lg font-semibold leading-tight tabular-nums text-[#3d5c40]">{money(payment.received)}</dd>
+          </div>
+          <div className="pl-3 text-right">
+            <dt className="text-[11px] font-bold uppercase tracking-[0.07em] text-[#5f6459]">Balance</dt>
+            <dd className={`mt-1 text-lg font-semibold leading-tight tabular-nums ${payment.balance ? "text-[#8f3d31]" : ""}`}>
+              {payment.balance == null ? "—" : money(payment.balance)}
+            </dd>
+          </div>
+        </dl>
+        {payment.total == null && (
+          <p className="mt-2 text-sm text-[#5f6459]">Price not set yet for {booking.rooms.length > 1 ? "every room" : "this room"} — balance will show once the owner sets it.</p>
+        )}
+        <p className="mt-2 text-sm text-[#5f6459]">Payments are recorded by the owner.</p>
+      </section>
 
       {tel && (
         <div className="mt-3 grid grid-cols-2 gap-2">

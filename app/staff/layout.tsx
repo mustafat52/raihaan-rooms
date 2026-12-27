@@ -3,7 +3,7 @@ import RegisterSW from "@/components/admin/RegisterSW";
 
 export const metadata: Metadata = {
   title: { default: "Raihan Staff", template: "%s | Raihan Staff" },
-  description: "Arrivals, departures and guest records for Raihan Rooms staff.",
+  description: "Arrivals, departures, guest records and payment balances for Raihan Rooms staff.",
   manifest: "/staff.webmanifest",
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: "Raihan Staff", statusBarStyle: "default" },

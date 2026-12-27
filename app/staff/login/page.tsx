@@ -13,7 +13,7 @@ export default async function StaffLoginPage() {
       <div className="w-full max-w-sm">
         <p className="property-name text-3xl leading-none">Raihan Rooms</p>
         <h1 className="mt-5 text-xl">Staff sign in</h1>
-        <p className="mt-1 text-sm leading-relaxed text-[#5f6459]">Arrivals, departures, cleaning and guest records.</p>
+        <p className="mt-1 text-sm leading-relaxed text-[#5f6459]">Arrivals, departures, cleaning, guest records and payment balances.</p>
         <StaffLoginForm />
       </div>
     </main>

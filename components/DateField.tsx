@@ -25,6 +25,9 @@ export default function DateField({
   label,
   className = "",
   showIcon = true,
+  id,
+  ariaInvalid,
+  describedBy,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -35,6 +38,9 @@ export default function DateField({
   label: string;
   className?: string;
   showIcon?: boolean;
+  id?: string;
+  ariaInvalid?: boolean;
+  describedBy?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -100,7 +106,10 @@ export default function DateField({
     <>
       <button
         ref={opener}
+        id={id}
         type="button"
+        aria-invalid={ariaInvalid || undefined}
+        aria-describedby={describedBy}
         onClick={show}
         aria-haspopup="dialog"
         aria-label={value ? `${label}: ${fmtDate(value, "long")}. Change` : `${label}. Choose a date`}

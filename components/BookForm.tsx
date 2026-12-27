@@ -13,8 +13,12 @@ import { money } from "@/lib/time";
 import DateField from "./DateField";
 import { hijriLabel, nightsBetween, todayISO } from "@/lib/hijri";
 import { buildMessage, whatsappUrl } from "@/lib/whatsapp";
+import { validateEnquiry, type EnquiryErrors } from "@/lib/enquiry-validation";
 
-type Errors = Partial<Record<"name" | "phone" | "dates" | "times" | "rooms", string>>;
+type Errors = EnquiryErrors;
+
+/** Every field is required. Red asterisk, plain and consistent. */
+const Req = () => <span aria-hidden className="text-rust"> *</span>;
 
 const inputCls = "w-full rounded-2xl border border-line bg-white/90 px-4 py-3.5 text-base shadow-[inset_0_1px_3px_rgb(10_23_41/0.05)] transition placeholder:text-slate/50 hover:border-gold/50 focus:border-gold focus:outline-none focus:ring-4 focus:ring-brass/20";
 
@@ -28,8 +32,9 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
   // A few hours in the daytime, no overnight stay. No room is chosen; the owner allots one.
   const [daytime, setDaytime] = useState(false);
   const [dayDate, setDayDate] = useState("");
-  const [from, setFrom] = useState("10:00");
-  const [until, setUntil] = useState("16:00");
+  // No prefilled hours: the guest must choose their exact daytime times.
+  const [from, setFrom] = useState("");
+  const [until, setUntil] = useState("");
   const [notes, setNotes] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [sentUrl, setSentUrl] = useState<string | null>(null);
@@ -49,22 +54,54 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const digits = phone.replace(/\D/g, "");
-    const next: Errors = {};
-    if (name.trim().length < 2) next.name = "Enter your full name.";
-    if (digits.length < 10) next.phone = "Enter a WhatsApp number with at least 10 digits.";
-    if (daytime) {
-      if (!dayDate) next.dates = "Choose the date.";
-      else if (until <= from) next.dates = "The end time must be after the start time.";
-      else if ((Number(until.slice(0, 2)) * 60 + Number(until.slice(3)) - Number(from.slice(0, 2)) * 60 - Number(from.slice(3))) > 12 * 60) next.dates = "A daytime visit is up to 12 hours. For longer, choose an overnight stay.";
-    } else {
-      if (!b.checkIn || !b.checkOut || nights < 1) next.dates = "Choose a check-in date and a later check-out date.";
-      if (!isTime(arrival) || !isTime(departure)) next.times = "Choose your arrival time and check-out time. They can be at any time — there is no fixed check-in or checkout time.";
-      if (rooms.length === 0) next.rooms = "Choose at least one room.";
-      else if (rooms.some((r) => takenIds.has(r.id))) next.rooms = "A room you chose is not available for these dates and times, including the 2-hour housekeeping gap between guests. Remove it or change your dates/times.";
-    }
+    // Everything except notes is required before WhatsApp opens
+    // or the enquiry is saved. Same checks run again on the server.
+    const next = validateEnquiry({
+      name,
+      phone,
+      its,
+      city,
+      daytime,
+      checkIn: daytime ? dayDate : b.checkIn,
+      checkOut: daytime ? dayDate : b.checkOut,
+      arrival: daytime ? from : arrival,
+      departure: daytime ? until : departure,
+      adults: b.adults,
+      children: b.children,
+      roomCount: daytime ? 0 : rooms.length,
+      roomUnavailable: !daytime && rooms.some((r) => takenIds.has(r.id)),
+      notes,
+    });
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length) {
+      const firstId = next.rooms
+        ? `room-${ROOMS[0]?.id}`
+        : next.name
+          ? "enquiry-name"
+          : next.phone
+            ? "enquiry-phone"
+            : next.its
+              ? "enquiry-its"
+              : next.city
+                ? "enquiry-city"
+                : next.dates
+                  ? daytime
+                    ? "enquiry-day-date"
+                    : "enquiry-check-in"
+                  : next.times
+                    ? daytime
+                      ? "enquiry-from"
+                      : "enquiry-arrival"
+                    : next.guests
+                      ? "enquiry-adults"
+                      : "enquiry-notes";
+      requestAnimationFrame(() => {
+        const el = document.getElementById(firstId);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.focus({ preventScroll: true });
+      });
+      return;
+    }
 
     const url = whatsappUrl(
       buildMessage({
@@ -155,7 +192,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
           </>
         ) : (
           <>
-        <h2 id="rooms-h" className="text-4xl">1. Choose your rooms</h2>
+        <h2 id="rooms-h" className="text-4xl">1. Choose your rooms<Req /></h2>
         <p className="mt-2 text-slate">Select one or several. Tap a name to see the room first.{(!isTime(arrival) || !isTime(departure)) && " Add your arrival and check-out times in step 2 to check exact availability."}</p>
         <ul className="mt-5 divide-y divide-line border-y border-line">
           {ROOMS.map((r) => {
@@ -188,7 +225,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
             );
           })}
         </ul>
-        {errors.rooms && <p role="alert" className="mt-3 text-sm text-rust">{errors.rooms}</p>}
+        {errors.rooms && <p id="enquiry-rooms-error" role="alert" className="mt-3 text-sm text-rust">{errors.rooms}</p>}
         {rooms.length > 0 && nights > 0 && (
           <div className="navy-panel mt-6 rounded-[1.75rem] p-6 text-white shadow-raised">
             <p className="text-sm text-white/70">Estimated total for {nights} night{nights === 1 ? "" : "s"}</p>
@@ -202,34 +239,35 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
 
       <form onSubmit={submit} noValidate aria-labelledby="details-h" className="rounded-[2rem] border border-line/80 bg-gradient-to-b from-white to-[#fdfbf6] p-5 shadow-card md:p-7">
         <h2 id="details-h" className="text-4xl">2. Your details</h2>
+        <p className="mt-2 text-sm text-slate">All fields are required, except notes.</p>
         <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-5">
           <label className="col-span-2 block">
-            <span className="mb-1.5 block text-sm font-medium">Full name</span>
-            <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-invalid={!!errors.name} />
-            {errors.name && <span className="mt-1 block text-sm text-rust">{errors.name}</span>}
+            <span className="mb-1.5 block text-sm font-medium">Full name<Req /></span>
+            <input id="enquiry-name" required className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-invalid={!!errors.name} aria-describedby={errors.name ? "enquiry-name-error" : undefined} />
+            {errors.name && <span id="enquiry-name-error" role="alert" className="mt-1 block text-sm text-rust">{errors.name}</span>}
           </label>
 
           <label className="col-span-2 block sm:col-span-1">
-            <span className="mb-1.5 block text-sm font-medium">WhatsApp number</span>
-            <input className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="+91 98765 43210" aria-invalid={!!errors.phone} />
-            {errors.phone && <span className="mt-1 block text-sm text-rust">{errors.phone}</span>}
+            <span className="mb-1.5 block text-sm font-medium">WhatsApp number<Req /></span>
+            <input id="enquiry-phone" required className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="+91 98765 43210" aria-invalid={!!errors.phone} aria-describedby={errors.phone ? "enquiry-phone-error" : undefined} />
+            {errors.phone && <span id="enquiry-phone-error" role="alert" className="mt-1 block text-sm text-rust">{errors.phone}</span>}
           </label>
 
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium">
-              ITS number <span className="font-normal text-slate">(optional)</span>
-            </span>
-            <input className={inputCls} value={its} onChange={(e) => setIts(e.target.value)} inputMode="numeric" />
+            <span className="mb-1.5 block text-sm font-medium">ITS number<Req /></span>
+            <input id="enquiry-its" required className={inputCls} value={its} onChange={(e) => setIts(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="8 digits" aria-invalid={!!errors.its} aria-describedby={errors.its ? "enquiry-its-error" : undefined} />
+            {errors.its && <span id="enquiry-its-error" role="alert" className="mt-1 block text-sm text-rust">{errors.its}</span>}
           </label>
 
           <label className="block sm:col-span-2">
-            <span className="mb-1.5 block text-sm font-medium">
-              Coming from <span className="font-normal text-slate">(city)</span>
-            </span>
-            <input className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" />
+            <span className="mb-1.5 block text-sm font-medium">Coming from (city)<Req /></span>
+            <input id="enquiry-city" required className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" aria-invalid={!!errors.city} aria-describedby={errors.city ? "enquiry-city-error" : undefined} />
+            {errors.city && <span id="enquiry-city-error" role="alert" className="mt-1 block text-sm text-rust">{errors.city}</span>}
           </label>
 
-          <div role="group" aria-label="Type of stay" className="col-span-2 flex gap-1 rounded-full bg-sand p-1">
+          <div className="col-span-2">
+            <span className="mb-1.5 block text-sm font-medium">Type of stay<Req /></span>
+            <div role="group" aria-label="Type of stay" className="flex gap-1 rounded-full bg-sand p-1">
             {([[false, "Overnight stay"], [true, "Daytime only"]] as const).map(([v, text]) => (
               <button
                 key={text}
@@ -241,47 +279,49 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
                 {text}
               </button>
             ))}
+            </div>
           </div>
 
           {daytime ? (
             <>
               <label className="col-span-2 block">
-                <span className="mb-1.5 block text-sm font-medium">Date</span>
-                <DateField label="Date" value={dayDate} min={today} onChange={setDayDate} className={inputCls} />
+                <span className="mb-1.5 block text-sm font-medium">Date<Req /></span>
+                <DateField id="enquiry-day-date" ariaInvalid={!!errors.dates} describedBy={errors.dates ? "enquiry-dates-error" : undefined} label="Date" value={dayDate} min={today} onChange={setDayDate} className={inputCls} />
                 <span className="mt-1 block h-4 text-xs text-gold">{hijriLabel(dayDate)}</span>
               </label>
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">From</span>
-                <input type="time" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
+                <span className="mb-1.5 block text-sm font-medium">From<Req /></span>
+                <input id="enquiry-from" type="time" required aria-invalid={!!errors.times} aria-describedby={errors.times ? "enquiry-times-error" : undefined} className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
               </label>
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">Until</span>
-                <input type="time" className={inputCls} value={until} onChange={(e) => setUntil(e.target.value)} />
+                <span className="mb-1.5 block text-sm font-medium">Until<Req /></span>
+                <input id="enquiry-until" type="time" required aria-invalid={!!errors.times} aria-describedby={errors.times ? "enquiry-times-error" : undefined} className={inputCls} value={until} onChange={(e) => setUntil(e.target.value)} />
               </label>
-              {errors.dates && <p className="col-span-2 -mt-3 text-sm text-rust">{errors.dates}</p>}
+              {errors.dates && <p id="enquiry-dates-error" role="alert" className="col-span-2 -mt-3 text-sm text-rust">{errors.dates}</p>}
+              {errors.times && <p id="enquiry-times-error" role="alert" className="col-span-2 -mt-3 text-sm text-rust">{errors.times}</p>}
             </>
           ) : (
             <>
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">Check-in</span>
-                <DateField label="Check-in" value={b.checkIn} min={today} onChange={b.setCheckIn} className={inputCls} />
+                <span className="mb-1.5 block text-sm font-medium">Check-in<Req /></span>
+                <DateField id="enquiry-check-in" ariaInvalid={!!errors.dates} describedBy={errors.dates ? "enquiry-dates-error" : undefined} label="Check-in" value={b.checkIn} min={today} onChange={b.setCheckIn} className={inputCls} />
                 <span className="mt-1 block h-4 text-xs text-gold">{hijriLabel(b.checkIn)}</span>
               </label>
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">Check-out</span>
-                <DateField label="Check-out" value={b.checkOut} min={b.checkIn || today} rangeFrom={b.checkIn} onChange={b.setCheckOut} className={inputCls} />
+                <span className="mb-1.5 block text-sm font-medium">Check-out<Req /></span>
+                <DateField id="enquiry-check-out" ariaInvalid={!!errors.dates} describedBy={errors.dates ? "enquiry-dates-error" : undefined} label="Check-out" value={b.checkOut} min={b.checkIn || today} rangeFrom={b.checkIn} onChange={b.setCheckOut} className={inputCls} />
                 <span className="mt-1 block h-4 text-xs text-gold">
                   {hijriLabel(b.checkOut)}
                   {nights > 0 && ` · ${nights} night${nights === 1 ? "" : "s"}`}
                 </span>
               </label>
-              {errors.dates && <p className="col-span-2 -mt-3 text-sm text-rust">{errors.dates}</p>}
+              {errors.dates && <p id="enquiry-dates-error" role="alert" className="col-span-2 -mt-3 text-sm text-rust">{errors.dates}</p>}
             </>
           )}
 
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium">Adults</span>
-            <select className={inputCls} value={b.adults} onChange={(e) => b.setAdults(Number(e.target.value))}>
+            <span className="mb-1.5 block text-sm font-medium">Adults<Req /></span>
+            <select id="enquiry-adults" required aria-invalid={!!errors.guests} aria-describedby={errors.guests ? "enquiry-guests-error" : undefined} className={inputCls} value={b.adults} onChange={(e) => b.setAdults(Number(e.target.value))}>
               {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
                 <option key={n}>{n}</option>
               ))}
@@ -289,38 +329,40 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
           </label>
 
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium">Children</span>
-            <select className={inputCls} value={b.children} onChange={(e) => b.setChildren(Number(e.target.value))}>
+            <span className="mb-1.5 block text-sm font-medium">Children<Req /></span>
+            <select id="enquiry-children" required aria-invalid={!!errors.guests} aria-describedby={errors.guests ? "enquiry-guests-error" : undefined} className={inputCls} value={b.children} onChange={(e) => b.setChildren(Number(e.target.value))}>
               {Array.from({ length: 9 }, (_, i) => i).map((n) => (
                 <option key={n}>{n}</option>
               ))}
             </select>
           </label>
 
+          {errors.guests && <p id="enquiry-guests-error" role="alert" className="col-span-2 -mt-3 text-sm text-rust">{errors.guests}</p>}
+
           {!daytime && (
             <>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium">
-                  Arrival time <span className="font-normal text-slate">(any time)</span>
+                  Arrival time (any time)<Req />
                 </span>
-                <input type="time" required aria-invalid={!!errors.times} className={inputCls} value={arrival} onChange={(e) => b.setArrival(e.target.value)} />
+                <input id="enquiry-arrival" type="time" required aria-invalid={!!errors.times} aria-describedby={errors.times ? "enquiry-times-error" : undefined} className={inputCls} value={arrival} onChange={(e) => b.setArrival(e.target.value)} />
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium">
-                  Check-out time <span className="font-normal text-slate">(any time)</span>
+                  Check-out time (any time)<Req />
                 </span>
-                <input type="time" required aria-invalid={!!errors.times} className={inputCls} value={departure} onChange={(e) => b.setDeparture(e.target.value)} />
+                <input id="enquiry-departure" type="time" required aria-invalid={!!errors.times} aria-describedby={errors.times ? "enquiry-times-error" : undefined} className={inputCls} value={departure} onChange={(e) => b.setDeparture(e.target.value)} />
               </label>
             </>
           )}
 
-          {!daytime && errors.times && <p role="alert" className="col-span-2 -mt-3 text-sm text-rust">{errors.times}</p>}
+          {!daytime && errors.times && <p id="enquiry-times-error" role="alert" className="col-span-2 -mt-3 text-sm text-rust">{errors.times}</p>}
 
           <label className="col-span-2 block">
             <span className="mb-1.5 block text-sm font-medium">
               Anything we should know <span className="font-normal text-slate">(optional)</span>
             </span>
-            <textarea rows={3} className={inputCls} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Elderly guests, ground floor preferred, extra bedding..." />
+            <textarea id="enquiry-notes" rows={3} className={inputCls} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Elderly guests, ground floor preferred, extra bedding..." />
           </label>
         </div>
 

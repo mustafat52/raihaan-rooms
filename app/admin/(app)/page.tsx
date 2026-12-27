@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { getBlocksEndingFrom, getBookings, getBookingsEndingFrom, getPayments, getRoomStatuses, getRooms } from "@/lib/data";
-import { addMinutes, dayStatus, HOUSEKEEPING_BUFFER_MINUTES } from "@/lib/availability";
+import { addMinutes, dayStatus, HOUSEKEEPING_BUFFER_MINUTES, isTransitRequest, recommendTransitRooms } from "@/lib/availability";
 import { fatemiLabel, festivalOn } from "@/lib/fatemi";
 import { addDays, datePart, fmtDate, fmtTime, money, nowIST, timePart } from "@/lib/time";
 import { monthStats, roomStats } from "@/lib/stats";
@@ -237,9 +237,27 @@ export default async function TodayPage() {
             )}
           </SectionHead>
           <div className="ops-register">
-            {requests.slice(0, 5).map((b) => (
-              <BookingRow key={b.id} booking={b} roomNames={names(b)} reply received={receivedFor(b, payments)} />
-            ))}
+            {requests.slice(0, 5).map((b) => {
+              const suggestion = isTransitRequest(b)
+                ? (() => {
+                    const rec = recommendTransitRooms({
+                      rooms,
+                      bookings,
+                      blocks,
+                      range: { start: b.start, end: b.end },
+                      partySize: b.adults + b.children,
+                      ignoreBookingId: b.id,
+                      roomStatuses: Object.fromEntries([...roomStatuses].map(([rid, st]) => [rid, st.status])),
+                    });
+                    return rec.suggestions.length
+                      ? `Suggested: ${rec.suggestions.slice(0, 3).map((x) => x.room.name.replace(/^Room\s+/i, "")).join(" · ")}`
+                      : "No room fits these hours — open for nearest options";
+                  })()
+                : undefined;
+              return (
+                <BookingRow key={b.id} booking={b} roomNames={names(b)} reply received={receivedFor(b, payments)} suggestion={suggestion} />
+              );
+            })}
           </div>
         </section>
       )}
