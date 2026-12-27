@@ -2,15 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import {
-  createStaffSession,
-  destroyStaffSession,
-  loginBlocked,
-  recordLogin,
-  requireStaff,
-  staffPasswordConfigured,
-  staffPasswordOk,
-} from "@/lib/auth";
+import { destroyStaffSession, requireStaff } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { deleteIdPhoto, saveIdPhoto, sniff } from "@/lib/id-storage";
 import { ID_TYPES } from "@/lib/id-types";
@@ -33,27 +25,13 @@ const refresh = () => {
   revalidatePath("/admin", "layout");
 };
 
-// ---------- sign in ----------
-
-export async function staffLogin(_prev: { error?: string } | undefined, form: FormData): Promise<{ error?: string }> {
-  if (!staffPasswordConfigured()) return { error: "The staff password is not set on the server yet. Ask the owner to add STAFF_PASSWORD." };
-  if (await loginBlocked("staff")) return { error: "Too many wrong tries. Please wait 15 minutes and try again." };
-  if (!staffPasswordOk(String(form.get("password") ?? ""))) {
-    await recordLogin(false, "staff");
-    return { error: "That password is not right." };
-  }
-  await recordLogin(true, "staff");
-  try {
-    await createStaffSession();
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : "Could not sign in." };
-  }
-  redirect("/staff");
-}
+// ---------- sign out ----------
+// Sign-in itself lives on the single /login page (app/login/actions.ts);
+// the password decides whether it opens admin or staff.
 
 export async function staffLogout() {
   await destroyStaffSession();
-  redirect("/staff/login");
+  redirect("/login");
 }
 
 // ---------- the stay record ----------

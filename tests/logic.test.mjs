@@ -8,6 +8,7 @@ import { overlaps, findConflicts, staysTooClose, dayStatus, isTransitRequest, re
 import { roomBusy, roomAvailability, nightOccupied, rangeHasOccupiedNight } from "../.test-build/public-pricing.js";
 import { paymentSummary, paymentLine } from "../.test-build/payments.js";
 import { validateEnquiry, enquiryIsValid } from "../.test-build/enquiry-validation.js";
+import { resolveLoginRole } from "../.test-build/login-role.js";
 import { stayNights, quote } from "../.test-build/pricing.js";
 import { monthStats } from "../.test-build/stats.js";
 
@@ -302,4 +303,23 @@ test("enquiry: daytime needs chosen hours within 12 hours, but no room", () => {
   assert.ok(validateEnquiry(enquiry({ ...day, arrival: "14:00", departure: "10:00" })).times);
   assert.ok(validateEnquiry(enquiry({ ...day, arrival: "06:00", departure: "19:00" })).times);
   assert.equal(validateEnquiry(enquiry({ ...day, arrival: "10:00", departure: "14:00" })).rooms, undefined);
+});
+
+
+test("single login: the password decides admin vs staff", () => {
+  // Owner password -> admin, staff password -> staff, anything else -> none.
+  assert.equal(resolveLoginRole("owner-pass", "owner-pass", "staff-pass"), "admin");
+  assert.equal(resolveLoginRole("staff-pass", "owner-pass", "staff-pass"), "staff");
+  assert.equal(resolveLoginRole("wrong", "owner-pass", "staff-pass"), null);
+  assert.equal(resolveLoginRole("", "owner-pass", "staff-pass"), null);
+  // Identical passwords set by accident: admin takes precedence.
+  assert.equal(resolveLoginRole("same-pass", "same-pass", "same-pass"), "admin");
+  // Only one role configured: that role still works, the other cannot be guessed.
+  assert.equal(resolveLoginRole("owner-pass", "owner-pass", null), "admin");
+  assert.equal(resolveLoginRole("staff-pass", null, "staff-pass"), "staff");
+  assert.equal(resolveLoginRole("staff-pass", "owner-pass", null), null);
+  assert.equal(resolveLoginRole("owner-pass", null, "staff-pass"), null);
+  // Neither configured: nobody gets in.
+  assert.equal(resolveLoginRole("owner-pass", null, null), null);
+  assert.equal(resolveLoginRole("", null, null), null);
 });

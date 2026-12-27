@@ -3,15 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import {
-  createSession,
-  destroySession,
-  loginBlocked,
-  passwordConfigured,
-  passwordOk,
-  recordLogin,
-  requireAdmin,
-} from "@/lib/auth";
+import { destroySession, requireAdmin } from "@/lib/auth";
 import { getBlocksEndingFrom, getBookingsEndingFrom, getPayments } from "@/lib/data";
 import { findConflicts, type Conflict } from "@/lib/availability";
 import { ROOMS } from "@/lib/rooms";
@@ -62,29 +54,13 @@ function conflictText(roomId: string, c: Conflict) {
   return `${roomName(roomId)} is already ${who} from ${fmtDT(c.start)} to ${fmtDT(c.end)}.`;
 }
 
-// ---------- sign in ----------
-
-export async function login(_prev: { error?: string } | undefined, form: FormData): Promise<{ error?: string }> {
-  if (!passwordConfigured()) {
-    return { error: "The admin password is not set on the server yet. Add ADMIN_PASSWORD in the hosting settings." };
-  }
-  if (await loginBlocked("admin")) return { error: "Too many wrong tries. Please wait 15 minutes and try again." };
-  if (!passwordOk(String(form.get("password") ?? ""))) {
-    await recordLogin(false, "admin");
-    return { error: "That password is not right." };
-  }
-  await recordLogin(true, "admin");
-  try {
-    await createSession();
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : "Could not sign in." };
-  }
-  redirect("/admin");
-}
+// ---------- sign out ----------
+// Sign-in itself lives on the single /login page (app/login/actions.ts);
+// the password decides whether it opens admin or staff.
 
 export async function logout() {
   await destroySession();
-  redirect("/admin/login");
+  redirect("/login");
 }
 
 // ---------- bookings ----------
