@@ -2,26 +2,32 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MessageCircle, Phone } from "lucide-react";
+import { requireStaff } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getPayments, getRooms } from "@/lib/data";
+import { getPayments, getRooms, getWifiRequests } from "@/lib/data";
 import { paymentStatusLabel, paymentSummary } from "@/lib/payments";
 import { emptyStay, staffCanSee } from "@/lib/staff-data";
 import { waLink } from "@/lib/admin-utils";
 import { fmtDT, money } from "@/lib/time";
 import type { Booking, Stay } from "@/lib/types";
 import StayEditor from "@/components/staff/StayEditor";
+import WifiRequestPanel from "@/components/staff/WifiRequestPanel";
+import { isCurrentBooking } from "@/lib/operations";
+import { nowIST } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Guest record" };
 export const dynamic = "force-dynamic";
 
 export default async function StaffBooking({ params }: { params: Promise<{ id: string }> }) {
+  await requireStaff();
   const { id } = await params;
   const booking = await db.get<Booking>("bookings", id);
   if (!booking || booking.status !== "confirmed" || !staffCanSee(booking)) notFound();
-  const [stay, rooms, payments] = await Promise.all([
+  const [stay, rooms, payments, wifiRequests] = await Promise.all([
     db.get<Stay>("stays", id),
     getRooms(),
     getPayments([{ field: "bookingId", eq: id }]),
+    getWifiRequests([{ field: "bookingId", eq: id }]),
   ]);
   const payment = paymentSummary(booking, payments);
   const names = Object.fromEntries(rooms.map((r) => [r.id, r.name]));
@@ -89,9 +95,17 @@ export default async function StaffBooking({ params }: { params: Promise<{ id: s
         </div>
       )}
 
+      <WifiRequestPanel
+        bookingId={booking.id}
+        rooms={booking.rooms.map((r) => ({ id: r.roomId, name: names[r.roomId] ?? r.roomId }))}
+        initial={wifiRequests}
+        current={isCurrentBooking(booking, stay, nowIST().dt)}
+      />
+
       <StayEditor
         bookingId={booking.id}
         bookerName={booking.name}
+        bookerPhone={booking.phone}
         bookerIts={booking.its}
         expectedGuests={booking.adults + booking.children}
         initial={stay ?? emptyStay(booking.id)}

@@ -1,7 +1,7 @@
 import { db } from "./db";
 import type { Where } from "./db/types";
 import { ROOMS, type Room } from "./rooms";
-import type { Block, Booking, Expense, Payment, RateRule, RoomSetting, RoomStatus } from "./types";
+import type { Block, Booking, Expense, LaundryOrder, Payment, RateRule, RoomSetting, RoomStatus, WifiRequest } from "./types";
 
 export type AdminRoom = Room & { baseRate: number | null; active: boolean };
 
@@ -58,4 +58,16 @@ export async function getPayments(where?: Where[]): Promise<Payment[]> {
 export async function getExpenses(where?: Where[]): Promise<Expense[]> {
   const list = await db.list<Expense>("expenses", where);
   return list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getWifiRequests(where?: Where[]): Promise<WifiRequest[]> {
+  const list = await db.list<WifiRequest>("wifiRequests", where);
+  const rank = { pending: 0, provided: 1, cancelled: 2 } as const;
+  return list.sort((a, b) => rank[a.status] - rank[b.status] || b.requestedAt.localeCompare(a.requestedAt));
+}
+
+export async function getLaundryOrders(where?: Where[]): Promise<LaundryOrder[]> {
+  const list = await db.list<LaundryOrder>("laundryOrders", where);
+  const rank = { new: 0, "in-progress": 1, completed: 2, cancelled: 3 } as const;
+  return list.sort((a, b) => rank[a.status] - rank[b.status] || b.createdAt.localeCompare(a.createdAt));
 }

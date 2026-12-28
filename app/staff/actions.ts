@@ -4,172 +4,103 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { destroyStaffSession, requireStaff } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { deleteIdPhoto, saveIdPhoto, sniff } from "@/lib/id-storage";
-import { ID_TYPES } from "@/lib/id-types";
-import { emptyStay, staffCanSee } from "@/lib/staff-data";
-import { addDays, datePart, isValidDT, newId, nowIST, todayIST } from "@/lib/time";
-import { withSerial } from "@/lib/serial";
+import { getRooms, getWifiRequests } from "@/lib/data";
+import { isCurrentBooking, openWifiRequest, wifiGuestSnapshot } from "@/lib/operations";
 import { ROOMS } from "@/lib/rooms";
-import type { Booking, Guest, RoomStatus, Stay } from "@/lib/types";
+import { withSerial } from "@/lib/serial";
+import { staffCanSee } from "@/lib/staff-data";
+import {
+  addStayIdPhoto,
+  removeStayGuest,
+  removeStayIdPhoto,
+  saveStayGuest,
+  saveStayNote,
+  setStayArrival,
+  setStayDeparture,
+  type GuestInput,
+  type StayResult,
+} from "@/lib/stay-service";
+import { newId, nowIST } from "@/lib/time";
+import type { Booking, RoomStatus, Stay, WifiRequest } from "@/lib/types";
 
-export type StayResult = { ok: true; stay: Stay } | { ok: false; error: string };
+export type { GuestInput, StayResult };
 
-const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
-const MAX_GUESTS = 20;
-const MAX_PHOTOS = 3;
-const MAX_BYTES = 4 * 1024 * 1024;
-// Staff records never change public prices or availability, so the public
-// cache is left alone — only the two apps refresh.
 const refresh = () => {
   revalidatePath("/staff", "layout");
   revalidatePath("/admin", "layout");
 };
-
-// ---------- sign out ----------
-// Sign-in itself lives on the single /login page (app/login/actions.ts);
-// the password decides whether it opens admin or staff.
 
 export async function staffLogout() {
   await destroyStaffSession();
   redirect("/login");
 }
 
-// ---------- the stay record ----------
-
-async function load(bookingId: string): Promise<{ booking: Booking; stay: Stay } | null> {
-  const booking = await db.get<Booking>("bookings", bookingId);
-  if (!booking || booking.status !== "confirmed" || !staffCanSee(booking)) return null;
-  return { booking, stay: (await db.get<Stay>("stays", bookingId)) ?? emptyStay(bookingId) };
-}
-
-async function commit(stay: Stay): Promise<StayResult> {
-  const next = { ...stay, updatedAt: new Date().toISOString() };
-  await db.put<Stay>("stays", stay.id, next);
-  refresh();
-  return { ok: true, stay: next };
-}
-
-const NOT_FOUND: StayResult = { ok: false, error: "This booking is not confirmed or no longer exists." };
-
-/** Records the real arrival. `at` is "YYYY-MM-DDTHH:mm" in India time; null clears it. */
-async function setArrivalInner(bookingId: string, at: string | null): Promise<StayResult> {
-  await requireStaff();
-  const cur = await load(bookingId);
-  if (!cur) return NOT_FOUND;
-  if (at !== null && !isValidDT(at)) return { ok: false, error: "Enter a valid arrival time." };
-  if (at && at > nowIST().dt && datePart(at) > todayIST()) return { ok: false, error: "Arrival cannot be in the future." };
-  if (at === null && cur.stay.departedAt) return { ok: false, error: "Clear the departure first." };
-  if (at && cur.stay.departedAt && cur.stay.departedAt < at) return { ok: false, error: "Arrival cannot be after departure." };
-  return commit({ ...cur.stay, arrivedAt: at });
-}
-
-async function setDepartureInner(bookingId: string, at: string | null): Promise<StayResult> {
-  await requireStaff();
-  const cur = await load(bookingId);
-  if (!cur) return NOT_FOUND;
-  if (at !== null) {
-    if (!isValidDT(at)) return { ok: false, error: "Enter a valid departure time." };
-    if (at > nowIST().dt && datePart(at) > todayIST()) return { ok: false, error: "Departure cannot be in the future." };
-    if (!cur.stay.arrivedAt) return { ok: false, error: "Record the arrival first." };
-    if (at < cur.stay.arrivedAt) return { ok: false, error: "Departure cannot be before arrival." };
-  }
-  return commit({ ...cur.stay, departedAt: at });
-}
-
-async function saveStaffNoteInner(bookingId: string, note: string): Promise<StayResult> {
-  await requireStaff();
-  const cur = await load(bookingId);
-  if (!cur) return NOT_FOUND;
-  return commit({ ...cur.stay, staffNote: text(note, 500) });
-}
-
-export type GuestInput = { id?: string; name: string; its: string; idType: string };
-
-async function saveGuestInner(bookingId: string, input: GuestInput): Promise<StayResult> {
-  await requireStaff();
-  const cur = await load(bookingId);
-  if (!cur) return NOT_FOUND;
-  const name = text(input.name, 80);
-  if (!name) return { ok: false, error: "Enter the guest's name." };
-  const its = text(input.its, 20).replace(/\s/g, "");
-  if (its && !/^\d{8}$/.test(its)) return { ok: false, error: "An ITS number has 8 digits." };
-  const idType = ID_TYPES.includes(input.idType) ? input.idType : "Other";
-  const guests = [...cur.stay.guests];
-  const i = input.id ? guests.findIndex((g) => g.id === input.id) : -1;
-  if (i >= 0) guests[i] = { ...guests[i], name, its, idType };
-  else {
-    if (guests.length >= MAX_GUESTS) return { ok: false, error: `Up to ${MAX_GUESTS} guests can be recorded.` };
-    guests.push({ id: newId(), name, its, idType, idPhotos: [] });
-  }
-  return commit({ ...cur.stay, guests });
-}
-
-async function removeGuestInner(bookingId: string, guestId: string): Promise<StayResult> {
-  await requireStaff();
-  const cur = await load(bookingId);
-  if (!cur) return NOT_FOUND;
-  const gone = cur.stay.guests.find((g) => g.id === guestId);
-  const res = await commit({ ...cur.stay, guests: cur.stay.guests.filter((g) => g.id !== guestId) });
-  for (const k of gone?.idPhotos ?? []) await deleteIdPhoto(k);
-  return res;
-}
-
-async function addIdPhotoInner(bookingId: string, guestId: string, form: FormData): Promise<StayResult> {
-  await requireStaff();
-  const cur = await load(bookingId);
-  if (!cur) return NOT_FOUND;
-  const g = cur.stay.guests.find((x) => x.id === guestId);
-  if (!g) return { ok: false, error: "Save the guest's name first, then add the photo." };
-  if (g.idPhotos.length >= MAX_PHOTOS) return { ok: false, error: `Up to ${MAX_PHOTOS} photos per guest (front, back and one more).` };
-  const file = form.get("photo");
-  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Take or choose a photo." };
-  if (file.size > MAX_BYTES) return { ok: false, error: "That photo is too large." };
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const ext = sniff(bytes);
-  if (!ext) return { ok: false, error: "Only JPG, PNG or WebP photos can be added." };
-  let key: string;
-  try {
-    key = await saveIdPhoto(bytes, ext);
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Could not save the photo." };
-  }
-  const guests: Guest[] = cur.stay.guests.map((x) => (x.id === guestId ? { ...x, idPhotos: [...x.idPhotos, key] } : x));
-  return commit({ ...cur.stay, guests });
-}
-
-async function removeIdPhotoInner(bookingId: string, guestId: string, key: string): Promise<StayResult> {
-  await requireStaff();
-  const cur = await load(bookingId);
-  if (!cur) return NOT_FOUND;
-  const g = cur.stay.guests.find((x) => x.id === guestId);
-  if (!g || !g.idPhotos.includes(key)) return { ok: false, error: "That photo is already removed." };
-  const res = await commit({ ...cur.stay, guests: cur.stay.guests.map((x) => (x.id === guestId ? { ...x, idPhotos: x.idPhotos.filter((k) => k !== key) } : x)) });
-  await deleteIdPhoto(key);
-  return res;
-}
-
-// Every stay edit runs one at a time per booking, so a photo upload and an
-// arrival tap at the same moment cannot overwrite each other.
+// Every stay edit runs one at a time per booking, whichever panel made it.
 export async function setArrival(bookingId: string, at: string | null) {
-  return withSerial(`stay:${bookingId}`, () => setArrivalInner(bookingId, at));
+  return withSerial(`stay:${bookingId}`, async () => { await requireStaff(); return setStayArrival("staff", bookingId, at); });
 }
 export async function setDeparture(bookingId: string, at: string | null) {
-  return withSerial(`stay:${bookingId}`, () => setDepartureInner(bookingId, at));
+  return withSerial(`stay:${bookingId}`, async () => { await requireStaff(); return setStayDeparture("staff", bookingId, at); });
 }
 export async function saveStaffNote(bookingId: string, note: string) {
-  return withSerial(`stay:${bookingId}`, () => saveStaffNoteInner(bookingId, note));
+  return withSerial(`stay:${bookingId}`, async () => { await requireStaff(); return saveStayNote("staff", bookingId, note); });
 }
 export async function saveGuest(bookingId: string, input: GuestInput) {
-  return withSerial(`stay:${bookingId}`, () => saveGuestInner(bookingId, input));
+  return withSerial(`stay:${bookingId}`, async () => { await requireStaff(); return saveStayGuest("staff", bookingId, input); });
 }
 export async function removeGuest(bookingId: string, guestId: string) {
-  return withSerial(`stay:${bookingId}`, () => removeGuestInner(bookingId, guestId));
+  return withSerial(`stay:${bookingId}`, async () => { await requireStaff(); return removeStayGuest("staff", bookingId, guestId); });
 }
 export async function addIdPhoto(bookingId: string, guestId: string, form: FormData) {
-  return withSerial(`stay:${bookingId}`, () => addIdPhotoInner(bookingId, guestId, form));
+  return withSerial(`stay:${bookingId}`, async () => { await requireStaff(); return addStayIdPhoto("staff", bookingId, guestId, form); });
 }
 export async function removeIdPhoto(bookingId: string, guestId: string, key: string) {
-  return withSerial(`stay:${bookingId}`, () => removeIdPhotoInner(bookingId, guestId, key));
+  return withSerial(`stay:${bookingId}`, async () => { await requireStaff(); return removeStayIdPhoto("staff", bookingId, guestId, key); });
+}
+
+export type WifiResult =
+  | { ok: true; request: WifiRequest; duplicate: boolean }
+  | { ok: false; error: string };
+
+/** Staff raise a Wi-Fi request for a room in a current confirmed booking. */
+export async function createWifiRequest(bookingId: string, roomId: string): Promise<WifiResult> {
+  return withSerial(`wifi:${bookingId}:${roomId}`, async () => {
+    await requireStaff();
+    const booking = await db.get<Booking>("bookings", bookingId);
+    if (!booking || booking.status !== "confirmed" || !staffCanSee(booking)) {
+      return { ok: false, error: "This booking is not available to staff." };
+    }
+    if (!booking.rooms.some((r) => r.roomId === roomId)) {
+      return { ok: false, error: "Choose a room from this booking." };
+    }
+    const stay = await db.get<Stay>("stays", bookingId);
+    if (!isCurrentBooking(booking, stay, nowIST().dt)) {
+      return { ok: false, error: "Wi-Fi can be requested once the guests are in house." };
+    }
+    const existing = openWifiRequest(await getWifiRequests([{ field: "bookingId", eq: bookingId }]), bookingId, roomId);
+    if (existing) return { ok: true, request: existing, duplicate: true };
+
+    const rooms = await getRooms();
+    const room = rooms.find((r) => r.id === roomId);
+    if (!room) return { ok: false, error: "Unknown room." };
+    const snapshot = wifiGuestSnapshot(booking, stay);
+    const now = nowIST().dt;
+    const request: WifiRequest = {
+      id: newId(),
+      bookingId,
+      roomId,
+      roomName: room.name,
+      guests: snapshot.guests,
+      guestDetailsIncomplete: snapshot.guestDetailsIncomplete,
+      status: "pending",
+      requestedAt: now,
+      updatedAt: now,
+      providedAt: null,
+    };
+    await db.put("wifiRequests", request.id, request);
+    refresh();
+    return { ok: true, request, duplicate: false };
+  });
 }
 
 /** Marks a room cleaned and ready (or flags it as needing cleaning). */

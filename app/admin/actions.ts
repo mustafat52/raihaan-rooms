@@ -7,7 +7,7 @@ import { destroySession, requireAdmin } from "@/lib/auth";
 import { getBlocksEndingFrom, getBookingsEndingFrom, getPayments } from "@/lib/data";
 import { findConflicts, type Conflict } from "@/lib/availability";
 import { ROOMS } from "@/lib/rooms";
-import { addDays, datePart, diffDays, fmtDT, fmtTime, isValidDate, isValidDT, newId, timePart, todayIST } from "@/lib/time";
+import { addDays, datePart, diffDays, fmtDT, fmtTime, isValidDate, isValidDT, newId, nowIST, timePart, todayIST } from "@/lib/time";
 import { withSerial } from "@/lib/serial";
 import { deleteIdPhoto } from "@/lib/id-storage";
 import {
@@ -22,10 +22,25 @@ import {
   type RateRule,
   type RoomEdits,
   type RoomSetting,
+  type LaundryOrder,
   type Stay,
+  type WifiRequest,
 } from "@/lib/types";
 import { bookingTotal, receivedFor } from "@/lib/payments";
 import { deletePhoto, isAllowedPhoto, isUploaded, savePhoto, sniff } from "@/lib/storage";
+import {
+  addStayIdPhoto,
+  removeStayGuest,
+  removeStayIdPhoto,
+  saveStayGuest,
+  saveStayNote,
+  setStayArrival,
+  setStayDeparture,
+  type GuestInput,
+  type StayResult,
+} from "@/lib/stay-service";
+
+export type { GuestInput, StayResult };
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -212,6 +227,12 @@ async function deleteBookingInner(id: string): Promise<Result> {
   if (stay) await db.del("stays", id);
   for (const payment of await getPayments([{ field: "bookingId", eq: id }])) {
     await db.del("payments", payment.id);
+  }
+  for (const request of await db.list<WifiRequest>("wifiRequests", [{ field: "bookingId", eq: id }])) {
+    await db.del("wifiRequests", request.id);
+  }
+  for (const order of await db.list<LaundryOrder>("laundryOrders", [{ field: "bookingId", eq: id }])) {
+    await db.put("laundryOrders", order.id, { ...order, bookingId: null, matched: false });
   }
   await db.del("bookings", id);
   refresh();
@@ -593,6 +614,100 @@ export async function deleteExpense(id: string): Promise<Result> {
     const expense = await db.get<Expense>("expenses", text(id, 40));
     if (!expense) return { ok: false, error: "This expense no longer exists." };
     await db.del("expenses", expense.id);
+    refresh();
+    return { ok: true };
+  });
+}
+
+
+// ---------- arrival guest record (same module as staff) ----------
+
+export async function adminSetArrival(bookingId: string, at: string | null) {
+  return withSerial(`stay:${bookingId}`, async () => { await requireAdmin(); return setStayArrival("admin", bookingId, at); });
+}
+export async function adminSetDeparture(bookingId: string, at: string | null) {
+  return withSerial(`stay:${bookingId}`, async () => { await requireAdmin(); return setStayDeparture("admin", bookingId, at); });
+}
+export async function adminSaveStayNote(bookingId: string, note: string) {
+  return withSerial(`stay:${bookingId}`, async () => { await requireAdmin(); return saveStayNote("admin", bookingId, note); });
+}
+export async function adminSaveGuest(bookingId: string, input: GuestInput) {
+  return withSerial(`stay:${bookingId}`, async () => { await requireAdmin(); return saveStayGuest("admin", bookingId, input); });
+}
+export async function adminRemoveGuest(bookingId: string, guestId: string) {
+  return withSerial(`stay:${bookingId}`, async () => { await requireAdmin(); return removeStayGuest("admin", bookingId, guestId); });
+}
+export async function adminAddIdPhoto(bookingId: string, guestId: string, form: FormData) {
+  return withSerial(`stay:${bookingId}`, async () => { await requireAdmin(); return addStayIdPhoto("admin", bookingId, guestId, form); });
+}
+export async function adminRemoveIdPhoto(bookingId: string, guestId: string, key: string) {
+  return withSerial(`stay:${bookingId}`, async () => { await requireAdmin(); return removeStayIdPhoto("admin", bookingId, guestId, key); });
+}
+
+// ---------- Wi-Fi requests ----------
+
+export async function setWifiStatus(id: string, status: WifiRequest["status"]): Promise<Result> {
+  return withSerial(`wifi-request:${id}`, async () => {
+    await requireAdmin();
+    if (!["pending", "provided", "cancelled"].includes(status)) return { ok: false, error: "Choose a status." };
+    const request = await db.get<WifiRequest>("wifiRequests", text(id, 40));
+    if (!request) return { ok: false, error: "This Wi-Fi request no longer exists." };
+    const now = nowIST().dt;
+    await db.put("wifiRequests", request.id, {
+      ...request,
+      status,
+      updatedAt: now,
+      providedAt: status === "provided" ? now : status === "pending" ? null : request.providedAt,
+    });
+    refresh();
+    return { ok: true, id: request.id };
+  });
+}
+
+// ---------- laundry ----------
+
+export type LaundryUpdate = {
+  id: string;
+  billAmount: number | null;
+  status: LaundryOrder["status"];
+};
+
+export async function updateLaundryOrder(input: LaundryUpdate): Promise<Result> {
+  return withSerial(`laundry:${input.id}`, async () => {
+    await requireAdmin();
+    if (!["new", "in-progress", "completed", "cancelled"].includes(input.status)) {
+      return { ok: false, error: "Choose a status." };
+    }
+    const order = await db.get<LaundryOrder>("laundryOrders", text(input.id, 40));
+    if (!order) return { ok: false, error: "This laundry entry no longer exists." };
+    let billAmount: number | null = null;
+    if (input.billAmount != null && String(input.billAmount) !== "") {
+      const n = Math.round(Number(input.billAmount));
+      if (!Number.isFinite(n) || n <= 0 || n > 1_000_000) return { ok: false, error: "Enter a bill amount above zero." };
+      billAmount = n;
+    }
+    if (input.status === "completed" && billAmount == null) {
+      return { ok: false, error: "Enter the bill amount before marking laundry completed." };
+    }
+    const now = nowIST().dt;
+    await db.put("laundryOrders", order.id, {
+      ...order,
+      billAmount,
+      status: input.status,
+      updatedAt: now,
+      completedAt: input.status === "completed" ? (order.completedAt ?? now) : null,
+    });
+    refresh();
+    return { ok: true, id: order.id };
+  });
+}
+
+export async function deleteLaundryOrder(id: string): Promise<Result> {
+  return withSerial(`laundry:${id}`, async () => {
+    await requireAdmin();
+    const order = await db.get<LaundryOrder>("laundryOrders", text(id, 40));
+    if (!order) return { ok: false, error: "This laundry entry no longer exists." };
+    await db.del("laundryOrders", order.id);
     refresh();
     return { ok: true };
   });

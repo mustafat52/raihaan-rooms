@@ -11,8 +11,10 @@ import {
   Ellipsis,
   IndianRupee,
   ReceiptText,
+  Shirt,
   Sun,
   Wallet,
+  Wifi,
   X,
 } from "lucide-react";
 
@@ -24,6 +26,8 @@ const GROUPS: { label: string; tabs: Tab[] }[] = [
       { href: "/admin", label: "Today", icon: Sun, exact: true },
       { href: "/admin/bookings", label: "Bookings", icon: ClipboardList },
       { href: "/admin/calendar", label: "Calendar", icon: CalendarDays },
+      { href: "/admin/wifi", label: "Wi-Fi", icon: Wifi },
+      { href: "/admin/laundry", label: "Laundry", icon: Shirt },
     ],
   },
   {

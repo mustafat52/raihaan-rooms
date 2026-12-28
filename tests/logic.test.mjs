@@ -9,6 +9,10 @@ import { roomBusy, roomAvailability, nightOccupied, rangeHasOccupiedNight } from
 import { paymentSummary, paymentLine } from "../.test-build/payments.js";
 import { validateEnquiry, enquiryIsValid } from "../.test-build/enquiry-validation.js";
 import { resolveLoginRole } from "../.test-build/login-role.js";
+import {
+  checkInStatus, isCurrentBooking, laundryReceiptText, openWifiRequest,
+  validateGuestInput, validateLaundryInput, wifiGuestSnapshot,
+} from "../.test-build/operations.js";
 import { stayNights, quote } from "../.test-build/pricing.js";
 import { monthStats } from "../.test-build/stats.js";
 
@@ -322,4 +326,71 @@ test("single login: the password decides admin vs staff", () => {
   // Neither configured: nobody gets in.
   assert.equal(resolveLoginRole("owner-pass", null, null), null);
   assert.equal(resolveLoginRole("", null, null), null);
+});
+
+
+test("arrival guests: name, phone and 8-digit ITS are all required", () => {
+  assert.equal(validateGuestInput({ name: "Ahmed", phone: "+91 98765 43210", its: "12345678", idType: "Aadhaar" }).ok, true);
+  assert.equal(validateGuestInput({ name: "Ahmed", phone: "", its: "12345678", idType: "Aadhaar" }).ok, false);
+  assert.equal(validateGuestInput({ name: "Ahmed", phone: "9876543210", its: "1234567", idType: "Aadhaar" }).ok, false);
+  assert.equal(validateGuestInput({ name: " ", phone: "9876543210", its: "12345678", idType: "Aadhaar" }).ok, false);
+});
+
+test("arrival status: one ID from any guest completes check-in", () => {
+  const guest = (id, phone, photos) => ({ id, name: `Guest ${id}`, phone, its: "12345678", idType: "Aadhaar", idPhotos: photos });
+  const stay = { id: "b1", arrivedAt: null, departedAt: null, staffNote: "", updatedAt: "", guests: [guest("1", "9876543210", []), guest("2", "9876543211", ["id.jpg"])] };
+  assert.deepEqual(
+    (({ complete, completeGuests, idCollected }) => ({ complete, completeGuests, idCollected }))(checkInStatus(stay, 2)),
+    { complete: true, completeGuests: 2, idCollected: true },
+  );
+  // Legacy guest without phone displays in data but is not counted complete.
+  const legacy = { ...stay, guests: [guest("1", undefined, ["id.jpg"]), guest("2", "9876543211", [])] };
+  assert.equal(checkInStatus(legacy, 2).complete, false);
+  assert.equal(checkInStatus(legacy, 2).completeGuests, 1);
+});
+
+test("wifi: snapshot falls back to booker and flags incomplete details", () => {
+  const b = booking({ adults: 2, children: 0, name: "Booker", phone: "9876543210" });
+  assert.deepEqual(wifiGuestSnapshot(b, null), {
+    guests: [{ name: "Booker", phone: "9876543210" }],
+    guestDetailsIncomplete: true,
+  });
+  const stay = { guests: [
+    { name: "One", phone: "9876543210" },
+    { name: "Two", phone: "9876543211" },
+  ] };
+  assert.equal(wifiGuestSnapshot(b, stay).guestDetailsIncomplete, false);
+  const pending = { id: "w1", bookingId: "b1", roomId: "302-a", status: "pending" };
+  assert.equal(openWifiRequest([pending], "b1", "302-a"), pending);
+  assert.equal(openWifiRequest([{ ...pending, status: "provided" }], "b1", "302-a"), null);
+});
+
+test("current booking: arrived guests count, departed and future guests do not", () => {
+  const b = booking({ status: "confirmed", start: "2026-12-28T14:00", end: "2026-12-30T11:00" });
+  assert.equal(isCurrentBooking(b, { arrivedAt: "2026-12-28T13:00", departedAt: null }, "2026-12-28T12:00"), true);
+  assert.equal(isCurrentBooking(b, { arrivedAt: "2026-12-28T13:00", departedAt: "2026-12-28T15:00" }, "2026-12-28T16:00"), false);
+  assert.equal(isCurrentBooking(b, null, "2026-12-28T12:00"), false);
+  assert.equal(isCurrentBooking(b, null, "2026-12-28T15:00"), true);
+});
+
+test("laundry: validates room, guest, phone, items and honeypot", () => {
+  const input = { roomId: "302-a", guestName: "Ahmed", phone: "9876543210", items: [{ name: "Shirt", quantity: 2 }] };
+  assert.equal(validateLaundryInput(input, ["302-a"]).ok, true);
+  assert.equal(validateLaundryInput({ ...input, roomId: "unknown" }, ["302-a"]).ok, false);
+  assert.equal(validateLaundryInput({ ...input, phone: "123" }, ["302-a"]).ok, false);
+  assert.equal(validateLaundryInput({ ...input, items: [] }, ["302-a"]).ok, false);
+  assert.equal(validateLaundryInput({ ...input, items: [{ name: "Shirt", quantity: 0 }] }, ["302-a"]).ok, false);
+  assert.equal(validateLaundryInput({ ...input, website: "spam" }, ["302-a"]).ok, false);
+});
+
+test("laundry receipt: includes reference, clothes, bill and completion", () => {
+  const text = laundryReceiptText({
+    reference: "RR-L-ABC123", roomName: "Room 302-A", guestName: "Ahmed",
+    createdAt: "2026-12-28T10:30", items: [{ name: "Shirt", quantity: 2 }, { name: "Trousers", quantity: 1 }],
+    note: "Iron", billAmount: 450, status: "completed",
+  });
+  assert.match(text, /RR-L-ABC123/);
+  assert.match(text, /Shirt × 2/);
+  assert.match(text, /Bill amount: ₹450/);
+  assert.match(text, /completed/);
 });

@@ -27,7 +27,9 @@ export type Booking = {
 export type Guest = {
   id: string;
   name: string;
-  /** 8-digit ITS number, or empty if the guest has none. */
+  /** Optional in the type only so older stay records still load; new saves require it. */
+  phone?: string;
+  /** 8-digit ITS number. Older records may have this empty until edited. */
   its: string;
   idType: string;
   /** Keys of private ID photos (see lib/id-storage.ts). */
@@ -135,4 +137,39 @@ export type Expense = {
   note: string;
   createdAt: string;
   updatedAt: string;
+};
+
+/** A staff-raised request for Wi-Fi for one occupied room. Guest names/phones are a snapshot. */
+export type WifiRequest = {
+  id: string;
+  bookingId: string;
+  roomId: string;
+  roomName: string;
+  guests: { name: string; phone: string }[];
+  guestDetailsIncomplete: boolean;
+  status: "pending" | "provided" | "cancelled";
+  requestedAt: string;
+  updatedAt: string;
+  providedAt: string | null;
+};
+
+export type LaundryItem = { name: string; quantity: number };
+
+/** A laundry pickup recorded on the public /laundary page and billed by the owner. */
+export type LaundryOrder = {
+  id: string;
+  reference: string;
+  roomId: string;
+  roomName: string;
+  guestName: string;
+  phone: string;
+  items: LaundryItem[];
+  note: string;
+  bookingId: string | null;
+  matched: boolean;
+  status: "new" | "in-progress" | "completed" | "cancelled";
+  billAmount: number | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
 };
