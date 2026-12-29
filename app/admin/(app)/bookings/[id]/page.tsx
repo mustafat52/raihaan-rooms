@@ -27,11 +27,11 @@ export default async function EditBooking({ params }: { params: Promise<{ id: st
     getRoomStatuses(),
     getConfirmationMessageSettings(),
   ]);
-  const stay = booking.status === "confirmed" ? await db.get<Stay>("stays", id) : null;
+  const stay = await db.get<Stay>("stays", id);
   return (
     <div className="mx-auto max-w-4xl">
       <PageTitle title={booking.name} />
-      <BookingEditor key={booking.updatedAt} rooms={rooms} bookings={bookings} blocks={blocks} rules={rules} booking={booking} payments={payments} today={todayIST()} roomStatuses={Object.fromEntries([...statuses].map(([rid, st]) => [rid, st.status]))} messageSettings={messageSettings} />
+      <BookingEditor key={booking.updatedAt} rooms={rooms} bookings={bookings} blocks={blocks} rules={rules} booking={booking} payments={payments} today={todayIST()} roomStatuses={Object.fromEntries([...statuses].map(([rid, st]) => [rid, st.status]))} messageSettings={messageSettings} arrivedState={stay?.departedAt ? "departed" : stay?.arrivedAt ? "arrived" : "none"} />
       {booking.status === "confirmed" && <StayRecord booking={booking} stay={stay ?? emptyStay(booking.id)} />}
     </div>
   );

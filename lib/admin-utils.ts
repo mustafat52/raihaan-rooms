@@ -4,6 +4,7 @@ import type { Booking, ConfirmationMessageSettings } from "./types";
 
 export { bookingTotal } from "./payments";
 export { confirmationText } from "./confirmation-message";
+export { cancellationText } from "./cancellation";
 
 /** Turns "98765 43210" or "+91 98765 43210" into digits wa.me accepts. */
 export function waNumber(phone: string): string {

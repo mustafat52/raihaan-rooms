@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import type { AdminRoom } from "@/lib/data";
 import type { Block, Booking, BookingStatus, ConfirmationMessageSettings, Payment, RateRule } from "@/lib/types";
-import { deleteBooking, saveBooking } from "@/app/admin/actions";
+import { cancelBooking, deleteBooking, saveBooking } from "@/app/admin/actions";
+import CancelBookingDialog, { type ArrivedState } from "./CancelBookingDialog";
+import CancellationSummary from "./CancellationSummary";
 import { findConflicts, isTransitRequest, recommendTransitRooms } from "@/lib/availability";
 import { quote } from "@/lib/pricing";
 import { addDays, datePart, fmtDT, fmtTime, joinDT, money, timePart } from "@/lib/time";
@@ -34,6 +36,7 @@ export default function BookingEditor({
   today,
   roomStatuses = {},
   messageSettings,
+  arrivedState = "none",
 }: {
   rooms: AdminRoom[];
   bookings: Booking[];
@@ -45,10 +48,12 @@ export default function BookingEditor({
   today: string;
   roomStatuses?: Record<string, "ready" | "needs-cleaning">;
   messageSettings: ConfirmationMessageSettings;
+  arrivedState?: ArrivedState;
 }) {
   const router = useRouter();
   const [saving, startSave] = useTransition();
   const [error, setError] = useState("");
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const [status, setStatus] = useState<BookingStatus>(booking?.status ?? "confirmed");
   const [name, setName] = useState(booking?.name ?? "");
@@ -137,6 +142,17 @@ export default function BookingEditor({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    // Setting Cancelled here goes through the same cancel flow as the list,
+    // unless the booking is already cancelled and details are being edited.
+    if (status === "cancelled" && booking?.status !== "cancelled") {
+      if (!start || !end) {
+        setError("Enter the exact check-in and check-out times first.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      setCancelOpen(true);
+      return;
+    }
     if (!start || !end) {
       setError("Enter the exact check-in and check-out times. They can be at any time — there is no fixed check-in or checkout time.");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -195,6 +211,17 @@ export default function BookingEditor({
         </p>
       )}
 
+      {booking?.status === "cancelled" && booking.cancellation && (
+        <CancellationSummary
+          booking={booking}
+          cancellation={booking.cancellation}
+          roomNames={booking.rooms.map((r) => rooms.find((room) => room.id === r.roomId)?.name ?? r.roomId)}
+          received={received}
+          settings={messageSettings}
+          today={today}
+        />
+      )}
+
       <section className={sec}>
         <p className={lbl}>Status</p>
         <div className="grid grid-cols-3 gap-2">
@@ -213,6 +240,16 @@ export default function BookingEditor({
             </button>
           ))}
         </div>
+        {status === "cancelled" && booking?.status !== "cancelled" && (
+          <p className="mt-2 text-sm text-[#5f6459]">
+            Saving will open the cancel flow first — reason, cancellation charge and refund — before anything is cancelled.
+          </p>
+        )}
+        {booking?.status === "cancelled" && status === "confirmed" && (
+          <p className="mt-2 text-sm text-[#5f6459]">
+            Re-confirming rechecks the room and the 2-hour housekeeping gap. The earlier cancellation stays in the record.
+          </p>
+        )}
       </section>
 
       <section className={`${sec} space-y-4`}>
@@ -514,10 +551,56 @@ export default function BookingEditor({
             </p>
           )}
           <button type="submit" disabled={saving || (picked.length === 0 && status === "confirmed") || (status === "confirmed" && pickedConflict) || (total > 0 && received > total)} className={`${btnDark} flex-1`}>
-            {saving ? "Saving..." : status === "confirmed" ? "Save and lock rooms" : "Save"}
+            {saving ? "Saving..." : status === "confirmed" ? "Save and lock rooms" : status === "cancelled" && booking?.status !== "cancelled" ? "Continue to cancel" : "Save"}
           </button>
         </div>
       </div>
+
+      {cancelOpen && (
+        <CancelBookingDialog
+          preview={{
+            name: name || booking?.name || "Guest",
+            phone,
+            roomNames: picked.map((id) => rooms.find((r) => r.id === id)?.name ?? id),
+            start,
+            end,
+            total: picked.length > 0 && picked.every((id) => amountOf(id) != null) ? total : null,
+            received: hasPaymentEntries ? received : advance,
+            status: booking?.status === "confirmed" ? "confirmed" : "pending",
+          }}
+          today={today}
+          arrivedState={arrivedState}
+          onClose={() => setCancelOpen(false)}
+          onConfirm={async (input) => {
+            // Save the edited details first (without cancelling), then cancel
+            // through the same server flow so the snapshot matches the form.
+            const saved = await saveBooking({
+              id: booking?.id,
+              status: booking?.status === "confirmed" ? "confirmed" : "pending",
+              name,
+              phone,
+              its,
+              city,
+              rooms: picked.map((id) => ({ roomId: id, amount: amountOf(id) })),
+              start,
+              end,
+              adults,
+              children,
+              advance,
+              notes,
+            });
+            if (!saved.ok) return saved;
+            const id = saved.id ?? booking?.id;
+            if (!id) return { ok: false, error: "Could not save this booking. Try again." };
+            const r = await cancelBooking(id, input);
+            if (!r.ok) return r;
+            setCancelOpen(false);
+            router.push(`/admin/bookings?f=cancelled&cancelled=${encodeURIComponent(id)}`);
+            router.refresh();
+            return { ok: true };
+          }}
+        />
+      )}
     </form>
   );
 }

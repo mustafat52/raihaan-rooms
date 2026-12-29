@@ -6,16 +6,19 @@ import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { deletePayment, savePayment } from "@/app/admin/actions";
 import { paymentSummary, type PaymentStatus } from "@/lib/payments";
 import { datePart, fmtDate, money } from "@/lib/time";
-import { PAYMENT_METHODS, type Booking, type Payment } from "@/lib/types";
+import { PAYMENT_METHODS, type Booking, type ConfirmationMessageSettings, type Payment } from "@/lib/types";
+import { refundLabel } from "@/lib/cancellation";
+import CancellationSummary from "./CancellationSummary";
 import { EmptyState, btnDark, btnLight, field } from "./Bits";
 
-type Filter = "all" | PaymentStatus;
+type Filter = "all" | PaymentStatus | "cancelled";
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "due", label: "Due" },
   { key: "part-paid", label: "Part-paid" },
   { key: "paid", label: "Paid" },
   { key: "unpriced", label: "Price not set" },
+  { key: "cancelled", label: "Cancelled / refunds" },
 ];
 const STATUS_LABEL: Record<PaymentStatus, string> = {
   paid: "Paid",
@@ -35,11 +38,13 @@ export default function PaymentsManager({
   payments,
   roomNames,
   today,
+  messageSettings,
 }: {
   bookings: Booking[];
   payments: Payment[];
   roomNames: Record<string, string>;
   today: string;
+  messageSettings: ConfirmationMessageSettings;
 }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -56,6 +61,7 @@ export default function PaymentsManager({
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
     return bookings
+      .filter((b) => b.status === "confirmed")
       .map((b) => ({ b, ...paymentSummary(b, payments), entries: payments.filter((p) => p.bookingId === b.id) }))
       .filter((r) => filter === "all" || r.status === filter)
       .filter((r) => !month || datePart(r.b.start).startsWith(month))
@@ -70,6 +76,29 @@ export default function PaymentsManager({
       });
   }, [bookings, payments, q, filter, month, roomNames]);
 
+  const cancelledRows = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return bookings
+      .map((b) => {
+        const active = b.status === "cancelled" ? b.cancellation ?? null : null;
+        const pendingHistory = [...(b.cancellationHistory ?? [])].filter((c) => c.refundStatus === "pending").pop() ?? null;
+        const cancellation = active ?? pendingHistory;
+        return cancellation ? { b, cancellation, archived: !active } : null;
+      })
+      .filter((r): r is NonNullable<typeof r> => Boolean(r))
+      .filter((r) => !month || r.cancellation.cancelledAt.startsWith(month))
+      .filter((r) => {
+        if (!term) return true;
+        const hay = `${r.b.name} ${r.b.phone} ${r.b.rooms.map((x) => roomNames[x.roomId]).join(" ")} ${r.cancellation.reason}`.toLowerCase();
+        return hay.includes(term);
+      })
+      .sort((a, b2) =>
+        (a.cancellation.refundStatus === "pending" ? 0 : 1) - (b2.cancellation.refundStatus === "pending" ? 0 : 1) ||
+        b2.cancellation.cancelledAt.localeCompare(a.cancellation.cancelledAt),
+      );
+  }, [bookings, q, month, roomNames]);
+
+  const pendingRefunds = cancelledRows.filter((r) => r.cancellation.refundStatus === "pending");
   const priced = rows.filter((r) => r.total != null);
   const billed = priced.reduce((s, r) => s + (r.total ?? 0), 0);
   const received = priced.reduce((s, r) => s + r.received, 0);
@@ -126,6 +155,18 @@ export default function PaymentsManager({
 
   return (
     <div>
+      {filter === "cancelled" ? (
+        <section aria-label="Cancellation money summary" className="overflow-hidden rounded-lg border border-[#d9d1bf] bg-[#fffdf7]">
+          <p className="border-b border-[#e3dbc8] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.09em] text-[#5f6459]">
+            {month ? "Cancellations in that month" : "All cancellations shown"}
+          </p>
+          <dl className="grid grid-cols-3 divide-x divide-[#e3dbc8] max-sm:grid-cols-1 max-sm:divide-x-0 max-sm:[&>*+*]:border-t max-sm:[&>*+*]:border-[#e3dbc8]">
+            <div className="px-4 py-3.5"><dt className="text-xs font-semibold text-[#5f6459]">Cancellation charges kept</dt><dd className="mt-1 text-2xl font-semibold tabular-nums">{money(cancelledRows.reduce((s, r) => s + Math.min(r.cancellation.charge, r.cancellation.receivedSnapshot), 0))}</dd></div>
+            <div className="px-4 py-3.5"><dt className="text-xs font-semibold text-[#5f6459]">Refunds pending</dt><dd className="mt-1 text-2xl font-semibold tabular-nums text-[#8f3d31]">{money(pendingRefunds.reduce((s, r) => s + r.cancellation.refundAmount, 0))}</dd></div>
+            <div className="px-4 py-3.5"><dt className="text-xs font-semibold text-[#5f6459]">Refunds paid</dt><dd className="mt-1 text-2xl font-semibold tabular-nums text-[#3d5c40]">{money(cancelledRows.filter((r) => r.cancellation.refundStatus === "refunded").reduce((s, r) => s + r.cancellation.refundAmount, 0))}</dd></div>
+          </dl>
+        </section>
+      ) : (
       <section aria-label="Payment summary" className="overflow-hidden rounded-lg border border-[#d9d1bf] bg-[#fffdf7]">
         <p className="border-b border-[#e3dbc8] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.09em] text-[#5f6459]">
           {month ? "Bookings checking in that month" : filter === "all" ? "All confirmed bookings shown" : "Bookings in this view"}
@@ -137,6 +178,7 @@ export default function PaymentsManager({
         </dl>
         {unpriced > 0 && <p className="border-t border-[#e3dbc8] px-4 py-2.5 text-sm text-[#5f6459]">{unpriced} booking{unpriced === 1 ? "" : "s"} not included above because the room price is not set yet.</p>}
       </section>
+      )}
 
       <div className="ops-toolbar mt-4 md:grid md:grid-cols-[1fr_15rem]">
         <div className="relative">
@@ -144,8 +186,8 @@ export default function PaymentsManager({
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guest, phone or room" aria-label="Search payments" className="min-h-11 w-full rounded-lg border border-[#c9bfa6] bg-white py-2.5 pl-10 pr-3 text-base focus:border-[#3d5c40] focus:outline-none focus:ring-2 focus:ring-[#3d5c40]/25" />
         </div>
         <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[#c9bfa6] bg-white px-3 py-1.5">
-          <span className="whitespace-nowrap text-sm font-medium text-[#5f6459]">Check-in month</span>
-          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Filter by check-in month" className="min-w-0 flex-1 bg-transparent text-base outline-none" />
+          <span className="whitespace-nowrap text-sm font-medium text-[#5f6459]">{filter === "cancelled" ? "Cancelled month" : "Check-in month"}</span>
+          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Filter by month" className="min-w-0 flex-1 bg-transparent text-base outline-none" />
         </label>
       </div>
 
@@ -153,6 +195,9 @@ export default function PaymentsManager({
         {FILTERS.map((f) => (
           <button key={f.key} role="tab" aria-selected={filter === f.key} onClick={() => setFilter(f.key)} className="ops-filter">
             {f.label}
+            {f.key === "cancelled" && pendingRefunds.length > 0 && (
+              <span className="text-xs font-semibold tabular-nums text-[#8f3d31]">{pendingRefunds.length} pending</span>
+            )}
           </button>
         ))}
         {month && <button onClick={() => setMonth("")} className="ops-filter">All months</button>}
@@ -160,7 +205,33 @@ export default function PaymentsManager({
 
       {error && <p role="alert" className="mb-4 rounded-lg border border-[#d8a99d] bg-[#f7e9e4] px-4 py-3 text-[#8f3d31]">{error}</p>}
 
-      {rows.length === 0 ? (
+      {filter === "cancelled" ? (
+        cancelledRows.length === 0 ? (
+          <EmptyState title="No cancellations here" text="Cancelled bookings will appear here with the charge kept and any refund still pending." />
+        ) : (
+          <ul className="space-y-3">
+            {cancelledRows.map(({ b, cancellation, archived }) => (
+              <li key={`${b.id}-${cancellation.cancelledAt}`}>
+                <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2 px-1">
+                  <Link href={`/admin/bookings/${b.id}`} className="text-base font-semibold underline-offset-4 hover:underline">{b.name}</Link>
+                  <span className="text-sm text-[#5f6459]">
+                    {b.rooms.map((r) => roomNames[r.roomId] ?? r.roomId).join(", ") || "Room to be allotted"} · {fmtDate(datePart(b.start), "day")} → {fmtDate(datePart(b.end), "day")} · {refundLabel(cancellation)}
+                  </span>
+                </div>
+                <CancellationSummary
+                  booking={b}
+                  cancellation={cancellation}
+                  roomNames={b.rooms.map((r) => roomNames[r.roomId] ?? r.roomId)}
+                  received={cancellation.receivedSnapshot}
+                  settings={messageSettings}
+                  today={today}
+                  archived={archived}
+                />
+              </li>
+            ))}
+          </ul>
+        )
+      ) : rows.length === 0 ? (
         <EmptyState title="No bookings here" text="Confirmed bookings will appear here with their room total, money received and balance." />
       ) : (
         <ul className="ops-register">

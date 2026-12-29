@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { Check, Pencil, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { Block, Booking, ConfirmationMessageSettings, Payment } from "@/lib/types";
 import type { AdminRoom } from "@/lib/data";
 import { isTransitRequest, recommendTransitRooms } from "@/lib/availability";
-import { setBookingStatus } from "@/app/admin/actions";
+import { cancelBooking, setBookingStatus } from "@/app/admin/actions";
+import CancelBookingDialog, { type ArrivedState } from "./CancelBookingDialog";
+import { refundLabel } from "@/lib/cancellation";
 import { datePart, diffDays, fmtDate, fmtTime, money, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
 import WhatsAppBookingButton from "./WhatsAppBookingButton";
@@ -55,6 +57,8 @@ export default function BookingList({
   roomStatuses = {},
   messageSettings,
   justConfirmedId,
+  justCancelledId,
+  stayStates = {},
 }: {
   bookings: Booking[];
   payments: Payment[];
@@ -66,12 +70,19 @@ export default function BookingList({
   roomStatuses?: Record<string, "ready" | "needs-cleaning">;
   messageSettings: ConfirmationMessageSettings;
   justConfirmedId?: string;
+  justCancelledId?: string;
+  stayStates?: Record<string, { arrivedAt: string | null; departedAt: string | null }>;
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState<FilterKey>(initial);
   const [q, setQ] = useState("");
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
+
+  // Follow the URL filter when navigation lands here (e.g. just-cancelled
+  // banner -> Done), instead of keeping the previous tab's state.
+  useEffect(() => setFilter(initial), [initial]);
 
   const counts = useMemo(
     () => Object.fromEntries(FILTERS.map((f) => [f.key, bookings.filter((b) => match(b, f.key, today)).length])),
@@ -89,24 +100,32 @@ export default function BookingList({
     return rows.sort((a, b) => (desc ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start)));
   }, [bookings, filter, q, today, roomNames]);
 
-  function act(id: string, status: "confirmed" | "cancelled") {
+  function act(id: string) {
     setError(null);
     start(async () => {
-      const r = await setBookingStatus(id, status);
+      const r = await setBookingStatus(id, "confirmed");
       if (!r.ok) {
         setError({ id, text: r.error });
         return;
       }
-      if (status === "confirmed") {
-        // Land on the next step instead of silently moving the row away.
-        router.push(`/admin/bookings?f=upcoming&confirmed=${encodeURIComponent(id)}`);
-      }
+      // Land on the next step instead of silently moving the row away.
+      router.push(`/admin/bookings?f=upcoming&confirmed=${encodeURIComponent(id)}`);
       router.refresh();
     });
   }
 
+  const arrivedStateOf = (b: Booking): ArrivedState => {
+    const stay = stayStates[b.id];
+    if (stay?.departedAt) return "departed";
+    if (stay?.arrivedAt) return "arrived";
+    return "none";
+  };
+
   const justConfirmed = justConfirmedId
     ? bookings.find((b) => b.id === justConfirmedId && b.status === "confirmed")
+    : undefined;
+  const justCancelled = justCancelledId
+    ? bookings.find((b) => b.id === justCancelledId && b.status === "cancelled")
     : undefined;
 
   return (
@@ -154,6 +173,42 @@ export default function BookingList({
               settings={messageSettings}
             />
             <Link href="/admin/bookings?f=upcoming" className={btnLight}>
+              Done
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {justCancelled && (
+        <section
+          aria-label="Booking cancelled"
+          className="mb-4 rounded-lg border border-[#b9ae94] bg-[#faf6ea] px-4 py-4"
+        >
+          <p className="font-semibold text-[#22251f]">Booking cancelled — room freed</p>
+          <p className="mt-1 text-sm leading-relaxed text-[#454a40]">
+            {justCancelled.name} · {justCancelled.rooms.map((r) => roomNames[r.roomId] ?? r.roomId).join(", ") || "Room to be allotted"} ·{" "}
+            {fmtDate(datePart(justCancelled.start), "day")}, {fmtTime(timePart(justCancelled.start))} to{" "}
+            {fmtDate(datePart(justCancelled.end), "day")}, {fmtTime(timePart(justCancelled.end))}
+          </p>
+          {justCancelled.cancellation && (
+            <p className="mt-1 text-sm text-[#454a40]">
+              {justCancelled.cancellation.reason} · Charge {money(justCancelled.cancellation.charge)} ·{" "}
+              {refundLabel(justCancelled.cancellation)}
+            </p>
+          )}
+          {!justCancelled.phone && (
+            <p className="mt-2 text-sm font-medium text-[#7c5a12]">
+              No WhatsApp number on this booking, so the cancellation message cannot be sent.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <WhatsAppBookingButton
+              booking={justCancelled}
+              roomNames={justCancelled.rooms.map((r) => roomNames[r.roomId] ?? r.roomId)}
+              received={paymentSummary(justCancelled, payments).received}
+              settings={messageSettings}
+            />
+            <Link href="/admin/bookings?f=cancelled" className={btnLight}>
               Done
             </Link>
           </div>
@@ -266,6 +321,14 @@ export default function BookingList({
                     b.status !== "cancelled" &&
                     !transit && <p className="mt-1 text-sm font-medium text-[#8f3d31]">No price set yet</p>
                   )}
+                  {b.status === "cancelled" && b.cancellation && (
+                    <p className="mt-1 text-sm text-[#5f6459]">
+                      {b.cancellation.reason} · Charge {money(b.cancellation.charge)} ·{" "}
+                      <span className={b.cancellation.refundStatus === "pending" ? "font-semibold text-[#8f3d31]" : ""}>
+                        {refundLabel(b.cancellation)}
+                      </span>
+                    </p>
+                  )}
                 </Link>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:[&>*]:flex-none sm:[&>*]:!px-5">
                   <WhatsAppBookingButton booking={b} roomNames={names} received={received} settings={messageSettings} />
@@ -275,18 +338,12 @@ export default function BookingList({
                         Allot a room
                       </Link>
                     ) : (
-                      <button disabled={pending} onClick={() => act(b.id, "confirmed")} className={`${btnLight} !border-[#3d5c40] !bg-[#3d5c40] !text-white hover:!bg-[#314e34]`}>
+                      <button disabled={pending} onClick={() => act(b.id)} className={`${btnLight} !border-[#3d5c40] !bg-[#3d5c40] !text-white hover:!bg-[#314e34]`}>
                         <Check size={16} aria-hidden /> Confirm
                       </button>
                     ))}
                   {b.status !== "cancelled" && (
-                    <button
-                      disabled={pending}
-                      onClick={() => {
-                        if (confirm(`Cancel ${b.name}'s booking?`)) act(b.id, "cancelled");
-                      }}
-                      className={btnLight}
-                    >
+                    <button disabled={pending} onClick={() => setCancelTarget(b)} className={btnLight}>
                       <X size={16} aria-hidden /> Cancel
                     </button>
                   )}
@@ -303,6 +360,32 @@ export default function BookingList({
             );
           })}
         </ul>
+      )}
+
+      {cancelTarget && (
+        <CancelBookingDialog
+          preview={{
+            name: cancelTarget.name,
+            phone: cancelTarget.phone,
+            roomNames: cancelTarget.rooms.map((r) => roomNames[r.roomId] ?? r.roomId),
+            start: cancelTarget.start,
+            end: cancelTarget.end,
+            total: paymentSummary(cancelTarget, payments).total,
+            received: paymentSummary(cancelTarget, payments).received,
+            status: cancelTarget.status === "confirmed" ? "confirmed" : "pending",
+          }}
+          today={today}
+          arrivedState={arrivedStateOf(cancelTarget)}
+          onClose={() => setCancelTarget(null)}
+          onConfirm={async (input) => {
+            const r = await cancelBooking(cancelTarget.id, input);
+            if (!r.ok) return r;
+            setCancelTarget(null);
+            router.push(`/admin/bookings?f=cancelled&cancelled=${encodeURIComponent(cancelTarget.id)}`);
+            router.refresh();
+            return { ok: true };
+          }}
+        />
       )}
     </div>
   );

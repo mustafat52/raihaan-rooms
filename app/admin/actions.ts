@@ -29,6 +29,13 @@ import {
   type WifiRequest,
 } from "@/lib/types";
 import { bookingTotal, receivedFor } from "@/lib/payments";
+import {
+  archiveCancellation,
+  validateCancellationInput,
+  validateRefundUpdate,
+  type CancellationInput,
+  type RefundUpdateInput,
+} from "@/lib/cancellation";
 import { validateCalendarEvent, type CalendarEventInput } from "@/lib/calendar-events";
 import {
   validateConfirmationMessageSettings,
@@ -50,6 +57,7 @@ import {
 export type { GuestInput, StayResult };
 export type { CalendarEventInput };
 export type { ConfirmationMessageSettingsInput };
+export type { CancellationInput, RefundUpdateInput };
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -141,6 +149,11 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
 
   const existing = input.id ? await db.get<Booking>("bookings", input.id) : null;
   if (input.id && !existing) return { ok: false, error: "This booking no longer exists." };
+  // Cancelling always goes through the cancel dialog (reason, charge, refund),
+  // never a silent status flip. Editing an already-cancelled booking is fine.
+  if (input.status === "cancelled" && existing?.status !== "cancelled") {
+    return { ok: false, error: "Use Cancel booking so the reason, charge and refund are recorded." };
+  }
 
   if (input.status === "confirmed") {
     const [bookings, blocks] = await Promise.all([
@@ -159,7 +172,13 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
   // booking form then shows the received total read-only, and any advance
   // value it sends is ignored so nothing can be counted twice.
   const existingPayments = existing ? await getPayments([{ field: "bookingId", eq: existing.id }]) : [];
-  const advance = existingPayments.length > 0 ? (existing?.advance ?? 0) : num(input.advance, 0, 10_000_000);
+  // While cancelled, the advance is part of the frozen cancellation snapshot.
+  const advance =
+    existing?.status === "cancelled" && input.status === "cancelled"
+      ? existing.advance
+      : existingPayments.length > 0
+        ? (existing?.advance ?? 0)
+        : num(input.advance, 0, 10_000_000);
   const alreadyReceived = existing ? receivedFor({ ...existing, advance }, existingPayments) : advance;
   if (allPriced && alreadyReceived > pricedTotal) {
     return {
@@ -171,6 +190,9 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
   }
 
   const now = new Date().toISOString();
+  // Leaving the cancelled state archives the cancellation instead of losing it.
+  const archived =
+    existing?.status === "cancelled" && input.status !== "cancelled" ? archiveCancellation(existing) : null;
   const booking: Booking = {
     id: existing?.id ?? newId(),
     status: input.status,
@@ -186,6 +208,8 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
     children: num(input.children, 0, 50),
     advance,
     notes: text(input.notes, 600),
+    cancellation: archived ? null : (existing?.cancellation ?? null),
+    cancellationHistory: archived ? archived.cancellationHistory : existing?.cancellationHistory,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
@@ -203,6 +227,9 @@ async function setBookingStatusInner(id: string, status: BookingStatus): Promise
   if (!["pending", "confirmed", "cancelled"].includes(status)) return { ok: false, error: "Choose a status." };
   const b = await db.get<Booking>("bookings", id);
   if (!b) return { ok: false, error: "This booking no longer exists." };
+  if (status === "cancelled") {
+    return { ok: false, error: "Use Cancel booking so the reason, charge and refund are recorded." };
+  }
   if (status === "confirmed" && b.rooms.length === 0) {
     return { ok: false, error: "Allot a room first, then confirm. Open the booking to pick one." };
   }
@@ -216,9 +243,100 @@ async function setBookingStatusInner(id: string, status: BookingStatus): Promise
       if (hit) return { ok: false, error: conflictText(r.roomId, hit) };
     }
   }
-  await db.put("bookings", id, { ...b, status, updatedAt: new Date().toISOString() });
+  const base = b.status === "cancelled" ? archiveCancellation(b) : b;
+  await db.put("bookings", id, { ...base, status, updatedAt: new Date().toISOString() });
   refresh();
   return { ok: true, id };
+}
+
+/**
+ * Cancel a whole booking with reason, charge and refund tracking. The room
+ * is freed immediately because only confirmed bookings block availability.
+ */
+export async function cancelBooking(id: string, input: CancellationInput): Promise<Result> {
+  return withSerial("bookings", async () => {
+    await requireAdmin();
+    const b = await db.get<Booking>("bookings", text(id, 40));
+    if (!b) return { ok: false, error: "This booking no longer exists." };
+    if (b.status === "cancelled") return { ok: false, error: "This booking is already cancelled." };
+
+    const [payments, stay] = await Promise.all([
+      getPayments([{ field: "bookingId", eq: b.id }]),
+      db.get<Stay>("stays", b.id),
+    ]);
+    const received = receivedFor(b, payments);
+    const checked = validateCancellationInput(input, received, todayIST());
+    if (!checked.ok) return checked;
+
+    const arrived = Boolean(stay?.arrivedAt && !stay?.departedAt);
+    if (arrived && !checked.value.arrivedOverride) {
+      return {
+        ok: false,
+        error: "The guest has already arrived. For an early checkout, edit the departure instead — or tick the override to cancel the whole booking.",
+      };
+    }
+
+    const now = new Date().toISOString();
+    const booking: Booking = {
+      ...b,
+      status: "cancelled",
+      cancellation: {
+        cancelledAt: nowIST().dt,
+        previousStatus: b.status,
+        reason: checked.value.reason,
+        note: checked.value.note,
+        totalSnapshot: bookingTotal(b),
+        receivedSnapshot: received,
+        charge: checked.value.charge,
+        refundAmount: checked.value.refundAmount,
+        refundStatus: checked.value.refundStatus,
+        refundMethod: checked.value.refundMethod,
+        refundDate: checked.value.refundDate,
+        refundReference: checked.value.refundReference,
+        includeReasonInMessage: checked.value.includeReasonInMessage,
+        arrivedOverride: arrived && checked.value.arrivedOverride,
+        recordCorrection: Boolean(stay?.departedAt),
+      },
+      updatedAt: now,
+    };
+    await db.put("bookings", b.id, booking);
+    refresh();
+    return { ok: true, id: b.id };
+  });
+}
+
+/**
+ * Mark a cancellation refund paid later, or correct it back to pending.
+ * Targets the active cancellation, or the latest archived one still pending
+ * (for example when the booking was re-confirmed before the refund was paid).
+ */
+export async function updateCancellationRefund(id: string, input: RefundUpdateInput): Promise<Result> {
+  return withSerial("bookings", async () => {
+    await requireAdmin();
+    const b = await db.get<Booking>("bookings", text(id, 40));
+    if (!b) return { ok: false, error: "This booking no longer exists." };
+
+    const history = [...(b.cancellationHistory ?? [])];
+    let target = b.cancellation ?? null;
+    let historyIndex = -1;
+    if (!target || target.refundAmount <= 0) {
+      historyIndex = history.map((c, i) => ({ c, i })).filter(({ c }) => c.refundAmount > 0).pop()?.i ?? -1;
+      target = historyIndex >= 0 ? history[historyIndex] : null;
+    }
+    if (!target) return { ok: false, error: "There is no cancellation refund to update on this booking." };
+
+    const checked = validateRefundUpdate(input, target.refundAmount, todayIST());
+    if (!checked.ok) return checked;
+    const next = { ...target, ...checked.value };
+
+    const booking: Booking =
+      historyIndex >= 0
+        ? { ...b, cancellationHistory: history.map((c, i) => (i === historyIndex ? next : c)), updatedAt: new Date().toISOString() }
+        : { ...b, cancellation: next, updatedAt: new Date().toISOString() };
+    await db.put("bookings", b.id, booking);
+    refresh();
+    return { ok: true, id: b.id };
+  });
 }
 
 export async function deleteBooking(id: string): Promise<Result> {
@@ -487,6 +605,9 @@ async function savePaymentInner(input: PaymentInput): Promise<Result> {
   await requireAdmin();
   const booking = await db.get<Booking>("bookings", text(input.bookingId, 40));
   if (!booking) return { ok: false, error: "This booking no longer exists." };
+  if (booking.status === "cancelled") {
+    return { ok: false, error: "Payments on a cancelled booking are locked to the cancellation record. Update the refund status instead." };
+  }
   if (booking.status !== "confirmed") return { ok: false, error: "Payments can be recorded only for a confirmed booking." };
 
   const amount = moneyAmount(input.amount);
@@ -560,6 +681,13 @@ export async function deletePayment(id: string): Promise<Result> {
     await requireAdmin();
     const payment = await db.get<Payment>("payments", text(id, 40));
     if (!payment) return { ok: false, error: "This payment entry no longer exists." };
+    const booking = await db.get<Booking>("bookings", payment.bookingId);
+    if (booking?.status === "cancelled") {
+      return {
+        ok: false,
+        error: "Payments on a cancelled booking are locked to the cancellation record. Update the refund status instead.",
+      };
+    }
     await db.del("payments", payment.id);
     refresh();
     return { ok: true };

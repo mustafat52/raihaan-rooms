@@ -1,5 +1,47 @@
 export type BookingStatus = "pending" | "confirmed" | "cancelled";
 
+export const CANCELLATION_REASONS = [
+  "Guest requested",
+  "Guest unreachable / no response",
+  "Payment not received",
+  "Duplicate enquiry",
+  "Property issue",
+  "Other",
+] as const;
+export type CancellationReason = (typeof CANCELLATION_REASONS)[number];
+
+export type RefundStatus = "pending" | "refunded" | "none";
+
+/**
+ * Snapshot taken when a booking is cancelled. Money figures are frozen here so
+ * later payment-entry edits cannot silently rewrite what the guest was told.
+ * Stored on the booking document itself — no SQL migration.
+ */
+export type BookingCancellation = {
+  /** India-time datetime the cancellation was saved, "YYYY-MM-DDTHH:mm". */
+  cancelledAt: string;
+  previousStatus: "pending" | "confirmed";
+  reason: CancellationReason;
+  /** Internal detail. Never sent to the guest. */
+  note: string;
+  /** Room total at cancellation; null when the booking was never priced. */
+  totalSnapshot: number | null;
+  /** Legacy advance + payment entries at cancellation, counted once. */
+  receivedSnapshot: number;
+  charge: number;
+  refundAmount: number;
+  refundStatus: RefundStatus;
+  refundMethod: PaymentMethod | null;
+  /** India-time date the refund was paid, YYYY-MM-DD. */
+  refundDate: string | null;
+  refundReference: string;
+  includeReasonInMessage: boolean;
+  /** Guest had already arrived and not departed; admin explicitly overrode. */
+  arrivedOverride: boolean;
+  /** Guest had already departed — this cancellation is a record correction. */
+  recordCorrection: boolean;
+};
+
 /** One room inside a booking, with the amount charged for the whole stay (null = not priced yet). */
 export type BookingRoom = { roomId: string; amount: number | null };
 
@@ -19,6 +61,10 @@ export type Booking = {
   children: number;
   advance: number;
   notes: string;
+  /** Active cancellation snapshot; present only while status is "cancelled". */
+  cancellation?: BookingCancellation | null;
+  /** Earlier cancellations, kept when a cancelled booking is re-confirmed. */
+  cancellationHistory?: BookingCancellation[];
   createdAt: string;
   updatedAt: string;
 };

@@ -1,4 +1,5 @@
 import { ADMIN } from "./admin-config";
+import { cancellationText } from "./cancellation";
 import { SITE } from "./config";
 import { bookingTotal } from "./payments";
 import { datePart, fmtDate, fmtDT, fmtTime, money, timePart } from "./time";
@@ -173,6 +174,7 @@ export function replyText(
   settings: ConfirmationMessageSettings = defaultConfirmationMessageSettings(),
 ): string {
   if (booking.status === "confirmed") return confirmationText(booking, roomNames, received, settings);
+  if (booking.status === "cancelled") return cancellationText(booking, roomNames, received);
 
   if (datePart(booking.start) === datePart(booking.end)) {
     return `${ADMIN.greeting} ${booking.name}, this is Raihan Rooms about your daytime request on ${fmtDT(booking.start)} to ${fmtTime(timePart(booking.end))}.`;

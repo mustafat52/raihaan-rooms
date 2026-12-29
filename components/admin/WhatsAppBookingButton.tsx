@@ -27,6 +27,7 @@ export default function WhatsAppBookingButton({
   compact?: boolean;
 }) {
   const confirmed = booking.status === "confirmed";
+  const cancelled = booking.status === "cancelled";
   const unpriced = confirmed && bookingTotal(booking) == null;
 
   if (!booking.phone) {
@@ -34,7 +35,7 @@ export default function WhatsAppBookingButton({
       return (
         <span
           title="No WhatsApp number on this booking"
-          aria-label={`Cannot send confirmation to ${booking.name}: no WhatsApp number on this booking`}
+          aria-label={`Cannot send ${cancelled ? "cancellation" : "confirmation"} to ${booking.name}: no WhatsApp number on this booking`}
           className={`flex w-12 shrink-0 items-center justify-center border-l border-[#e3dbc8] text-[#b07d1e] ${className}`}
         >
           <TriangleAlert size={20} aria-hidden />
@@ -48,13 +49,19 @@ export default function WhatsAppBookingButton({
     );
   }
 
-  const label = confirmed ? "Send confirmation" : "WhatsApp";
+  const label = confirmed ? "Send confirmation" : cancelled ? "Send cancellation" : "WhatsApp";
   return (
     <a
       href={waLink(booking.phone, replyText(booking, roomNames, received, settings))}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={confirmed ? `Send confirmation to ${booking.name} on WhatsApp` : `Reply to ${booking.name} on WhatsApp`}
+      aria-label={
+        confirmed
+          ? `Send confirmation to ${booking.name} on WhatsApp`
+          : cancelled
+            ? `Send cancellation to ${booking.name} on WhatsApp`
+            : `Reply to ${booking.name} on WhatsApp`
+      }
       title={unpriced ? "Price not set yet — the message will say Total: To be confirmed" : undefined}
       onClick={(e) => {
         if (

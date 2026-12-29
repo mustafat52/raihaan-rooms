@@ -21,17 +21,25 @@ export async function GET(req: Request) {
 
   const header = [
     "Guest", "Phone", "ITS", "City", "Status", "Rooms", "Check-in", "Check-out",
-    "Adults", "Children", "Room total (INR)", "Received (INR)", "Balance (INR)", "Payment status", "Notes",
+    "Adults", "Children", "Room total (INR)", "Received (INR)", "Balance (INR)", "Payment status",
+    "Cancellation reason", "Cancellation charge (INR)", "Refund (INR)", "Refund status", "Refund method", "Refund date", "Notes",
   ];
   const lines = [header.map(cell).join(",")];
   for (const b of rows) {
     const summary = paymentSummary(b, payments);
+    const c = b.status === "cancelled" ? b.cancellation : null;
     lines.push(
       [
         b.name, b.phone, b.its, b.city, b.status,
         b.rooms.map((r) => nameOf(r.roomId)).join("; "),
         b.start.replace("T", " "), b.end.replace("T", " "),
-        b.adults, b.children, summary.total ?? "", summary.received, summary.balance ?? "", summary.status, b.notes,
+        b.adults, b.children,
+        c ? (c.totalSnapshot ?? "") : (summary.total ?? ""),
+        c ? c.receivedSnapshot : summary.received,
+        b.status === "cancelled" ? "" : (summary.balance ?? ""),
+        b.status === "cancelled" ? "cancelled" : summary.status,
+        c?.reason ?? "", c?.charge ?? "", c?.refundAmount ?? "", c?.refundStatus ?? "",
+        c?.refundMethod ?? "", c?.refundDate ?? "", b.notes,
       ]
         .map(cell)
         .join(","),

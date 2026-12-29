@@ -1,7 +1,7 @@
 import { db } from "./db";
 import type { Where } from "./db/types";
 import { ROOMS, type Room } from "./rooms";
-import type { Block, Booking, CalendarEvent, ConfirmationMessageSettings, Expense, LaundryOrder, Payment, RateRule, RoomSetting, RoomStatus, WifiRequest } from "./types";
+import type { Block, Booking, CalendarEvent, ConfirmationMessageSettings, Expense, LaundryOrder, Payment, RateRule, RoomSetting, RoomStatus, Stay, WifiRequest } from "./types";
 import { withConfirmationMessageDefaults } from "./confirmation-message";
 
 export type AdminRoom = Room & { baseRate: number | null; active: boolean };
@@ -35,6 +35,11 @@ export async function getRooms(): Promise<AdminRoom[]> {
     const s = settings.get(r.id);
     return { ...r, ...(s?.edits ?? {}), baseRate: s?.baseRate ?? r.rate, active: s?.active ?? true };
   });
+}
+
+/** Arrival/departure records keyed by booking id, for cancellation guards. */
+export async function getStays(): Promise<Map<string, Stay>> {
+  return new Map((await db.list<Stay>("stays")).map((s) => [s.id, s]));
 }
 
 export async function getRoomStatuses(): Promise<Map<string, RoomStatus>> {

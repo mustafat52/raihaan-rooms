@@ -571,3 +571,159 @@ test("pending booking WhatsApp text is unchanged", () => {
   });
   assert.match(replyText(pendingTransit, [], 0), /daytime request/);
 });
+
+import {
+  archiveCancellation, cancellationMonthSummary, cancellationText, refundFor,
+  stillToCollectFor, validateCancellationInput, validateRefundUpdate,
+} from "../.test-build/cancellation.js";
+
+const cancellation = (over) => ({
+  cancelledAt: "2026-12-29T10:00", previousStatus: "confirmed",
+  reason: "Guest requested", note: "", totalSnapshot: 35000, receivedSnapshot: 1500,
+  charge: 500, refundAmount: 1000, refundStatus: "pending", refundMethod: null,
+  refundDate: null, refundReference: "", includeReasonInMessage: true,
+  arrivedOverride: false, recordCorrection: false, ...over,
+});
+const cancelledBooking = (over, cOver) => booking({
+  status: "cancelled",
+  rooms: [{ roomId: "304", amount: 35000 }],
+  start: "2026-12-28T07:10", end: "2027-01-07T14:35",
+  cancellation: cancellation(cOver), ...over,
+});
+
+test("cancellation refund maths: charge below, equal, above received, zero received", () => {
+  assert.equal(refundFor(1500, 500), 1000);
+  assert.equal(stillToCollectFor(1500, 500), 0);
+  assert.equal(refundFor(1500, 1500), 0);
+  assert.equal(stillToCollectFor(1500, 1500), 0);
+  assert.equal(refundFor(1500, 2000), 0);
+  assert.equal(stillToCollectFor(1500, 2000), 500);
+  assert.equal(refundFor(0, 0), 0);
+  assert.equal(refundFor(0, 500), 0);
+  assert.equal(stillToCollectFor(0, 500), 500);
+});
+
+test("cancellation validation: reason required, refund states, dates, unpriced-safe", () => {
+  const base = {
+    reason: "Guest requested", note: " internal ", charge: 500, refundStatus: "pending",
+    refundMethod: "", refundDate: "", refundReference: "", includeReasonInMessage: true,
+    arrivedOverride: false,
+  };
+  const ok = validateCancellationInput(base, 1500, "2026-12-29");
+  assert.equal(ok.ok, true);
+  assert.equal(ok.value.refundAmount, 1000);
+  assert.equal(ok.value.refundStatus, "pending");
+  assert.equal(ok.value.note, "internal");
+
+  assert.equal(validateCancellationInput({ ...base, reason: "" }, 1500, "2026-12-29").ok, false);
+  assert.equal(validateCancellationInput({ ...base, reason: "Made up" }, 1500, "2026-12-29").ok, false);
+  assert.equal(validateCancellationInput({ ...base, charge: -1 }, 1500, "2026-12-29").ok, false);
+
+  // Charge covers everything received: refund state is forced to none.
+  const none = validateCancellationInput({ ...base, charge: 1500, refundStatus: "refunded" }, 1500, "2026-12-29");
+  assert.equal(none.ok, true);
+  assert.equal(none.value.refundStatus, "none");
+  assert.equal(none.value.refundAmount, 0);
+
+  // Zero received, zero charge (pending enquiry): simple no-refund flow.
+  const zero = validateCancellationInput({ ...base, charge: 0 }, 0, "2026-12-29");
+  assert.equal(zero.ok, true);
+  assert.equal(zero.value.refundStatus, "none");
+
+  // Refunded now needs a method and a real, non-future date.
+  assert.equal(validateCancellationInput({ ...base, refundStatus: "refunded" }, 1500, "2026-12-29").ok, false);
+  assert.equal(validateCancellationInput(
+    { ...base, refundStatus: "refunded", refundMethod: "UPI", refundDate: "2026-12-30" }, 1500, "2026-12-29",
+  ).ok, false);
+  const paid = validateCancellationInput(
+    { ...base, refundStatus: "refunded", refundMethod: "UPI", refundDate: "2026-12-29", refundReference: " ref1 " },
+    1500, "2026-12-29",
+  );
+  assert.equal(paid.ok, true);
+  assert.equal(paid.value.refundReference, "ref1");
+
+  // Refund update later: pending -> refunded, and back for correction.
+  assert.equal(validateRefundUpdate({ refundStatus: "refunded", refundMethod: "Cash", refundDate: "2026-12-29", refundReference: "" }, 1000, "2026-12-29").ok, true);
+  assert.equal(validateRefundUpdate({ refundStatus: "pending", refundMethod: "", refundDate: "", refundReference: "" }, 1000, "2026-12-29").ok, true);
+  assert.equal(validateRefundUpdate({ refundStatus: "pending", refundMethod: "", refundDate: "", refundReference: "" }, 0, "2026-12-29").ok, false);
+});
+
+test("cancellation WhatsApp message: exact sample and variants", () => {
+  assert.equal(
+    cancellationText(cancelledBooking(), ["Room 304"]),
+    [
+      "Booking cancelled.",
+      "",
+      "Room: Room 304",
+      "Check-in: 28 Dec, 7:10 am",
+      "Check-out: 7 Jan, 2:35 pm",
+      "Total: ₹35,000  Received: ₹1,500",
+      "Cancellation charge: ₹500",
+      "Refund: ₹1,000 pending",
+      "",
+      "Reason: Guest requested",
+      "",
+      "Please contact us if this cancellation was not requested by you.",
+    ].join("\n"),
+  );
+
+  const refunded = cancellationText(cancelledBooking({}, {
+    refundStatus: "refunded", refundMethod: "UPI", refundDate: "2026-12-29",
+  }), ["Room 304"]);
+  assert.match(refunded, /Refund: ₹1,000 refunded via UPI on 29 Dec/);
+
+  const noRefund = cancellationText(cancelledBooking({}, {
+    charge: 1500, refundAmount: 0, refundStatus: "none", includeReasonInMessage: false,
+  }), ["Room 304"]);
+  assert.match(noRefund, /Cancellation charge: ₹1,500\nNo refund due/);
+  assert.doesNotMatch(noRefund, /Reason:/);
+
+  const still = cancellationText(cancelledBooking({}, {
+    charge: 2000, refundAmount: 0, refundStatus: "none", includeReasonInMessage: false,
+  }), ["Room 304"]);
+  assert.match(still, /Amount still to pay: ₹500/);
+
+  const multi = cancellationText(
+    cancelledBooking({ rooms: [{ roomId: "304", amount: 20000 }, { roomId: "303", amount: 15000 }] }),
+    ["Room 304", "Room 303"],
+  );
+  assert.match(multi, /Rooms: Room 304, Room 303/);
+
+  // Unpriced: no invented total.
+  const unpriced = cancellationText(cancelledBooking(
+    { rooms: [{ roomId: "304", amount: null }] },
+    { totalSnapshot: null, receivedSnapshot: 1500 },
+  ), ["Room 304"]);
+  assert.match(unpriced, /Total: To be confirmed  Received: ₹1,500/);
+
+  // Snapshot wins over later edits to the booking amounts.
+  const edited = cancellationText(cancelledBooking({ rooms: [{ roomId: "304", amount: 99999 }], advance: 9999 }), ["Room 304"], 9999);
+  assert.match(edited, /Total: ₹35,000  Received: ₹1,500/);
+
+  // replyText routes cancelled bookings to the cancellation format, never generic text.
+  assert.match(replyText(cancelledBooking(), ["Room 304"], 1500), /^Booking cancelled\./);
+});
+
+test("re-confirming archives the cancellation; month summary does not double-count", () => {
+  const b = cancelledBooking();
+  const archived = archiveCancellation(b);
+  assert.equal(archived.cancellation, null);
+  assert.equal(archived.cancellationHistory.length, 1);
+  assert.equal(archived.cancellationHistory[0].charge, 500);
+
+  const refundedLater = cancelledBooking({}, {
+    cancelledAt: "2026-11-20T10:00", refundStatus: "refunded",
+    refundMethod: "UPI", refundDate: "2026-12-02",
+  });
+  const dec = cancellationMonthSummary([b, refundedLater], "2026-12");
+  assert.equal(dec.count, 1);
+  assert.equal(dec.chargesRetained, 500);
+  assert.equal(dec.refundsPending, 1000);
+  assert.equal(dec.refundsPaid, 1000); // paid in December, cancelled in November
+  assert.equal(dec.stillToCollect, 0);
+
+  const overCharge = cancelledBooking({}, { charge: 2000, refundAmount: 0, refundStatus: "none" });
+  const s = cancellationMonthSummary([overCharge], "2026-12");
+  assert.equal(s.chargesRetained, 1500); // only what was actually received is kept
+  assert.equal(s.stillToCollect, 500);
+});
