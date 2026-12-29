@@ -14,7 +14,14 @@ import {
   validateGuestInput, validateLaundryInput, wifiGuestSnapshot,
 } from "../.test-build/operations.js";
 import { stayNights, quote } from "../.test-build/pricing.js";
+import { fromFatemi, toFatemi } from "../.test-build/fatemi.js";
+import { FATEMI_OCCASIONS, fatemiOccasionsFor, fatemiOccasionsOn } from "../.test-build/fatemi-occasions.js";
+import { calendarEventCovers, calendarEventsOn, sortCalendarEvents, validateCalendarEvent } from "../.test-build/calendar-events.js";
 import { monthStats } from "../.test-build/stats.js";
+import {
+  CONFIRMATION_PREVIEW_BOOKING, confirmationText, defaultConfirmationMessageSettings,
+  replyText, validateConfirmationMessageSettings, withConfirmationMessageDefaults,
+} from "../.test-build/confirmation-message.js";
 
 test("real calendar dates only", () => {
   assert.equal(isValidDate("2026-02-28"), true);
@@ -393,4 +400,174 @@ test("laundry receipt: includes reference, clothes, bill and completion", () => 
   assert.match(text, /Shirt × 2/);
   assert.match(text, /Bill amount: ₹450/);
   assert.match(text, /completed/);
+});
+
+
+test("Fatemi occasions: all 233 spreadsheet rows are engraved by Hijri month/day", () => {
+  assert.equal(FATEMI_OCCASIONS.length, 233);
+  assert.equal(FATEMI_OCCASIONS.filter((o) => o.location).length, 169);
+  assert.equal(new Set(FATEMI_OCCASIONS.map((o) => `${o.month}-${o.day}`)).size, 163);
+  // 1 Moharram: spreadsheet Gregorian dates for 1448 and 1449.
+  assert.deepEqual(
+    fatemiOccasionsOn("2026-06-15").map((o) => o.name),
+    ["Pehli Taarikh Mubarak (Shehre Moharramul Haram)", "Urs Maulai Abdullah Saheb AQ"],
+  );
+  assert.deepEqual(
+    fatemiOccasionsOn("2027-06-05").map((o) => o.name),
+    fatemiOccasionsFor(1, 1).map((o) => o.name),
+  );
+  // Same-day multiples: four occasions on 17 Moharram in both spreadsheet years.
+  assert.equal(fatemiOccasionsOn("2026-07-01").length, 4);
+  assert.equal(fatemiOccasionsOn("2027-06-21").length, 4);
+  assert.ok(fatemiOccasionsOn("2026-07-01").some((o) => o.name.includes("39th al-Dai")));
+  // Surat location event: 6 Safar.
+  const surat1448 = fatemiOccasionsOn("2026-07-20");
+  const surat1449 = fatemiOccasionsOn("2027-07-10");
+  assert.equal(surat1448[0].location, "Surat");
+  assert.deepEqual(surat1449.map((o) => o.name), surat1448.map((o) => o.name));
+  // Recurrence beyond the spreadsheet years: 17 Moharram 1450.
+  const in1450 = fromFatemi(1450, 1, 17);
+  assert.deepEqual(toFatemi(in1450), { y: 1450, m: 1, d: 17 });
+  assert.equal(fatemiOccasionsOn(in1450).length, 4);
+});
+
+test("custom calendar events: validation, inclusive multi-day coverage and sorting", () => {
+  const single = { title: "Family visit", startDate: "2027-01-10", endDate: "2027-01-10", location: "Surat", note: "" };
+  assert.equal(validateCalendarEvent(single).ok, true);
+  assert.equal(validateCalendarEvent({ ...single, title: " " }).ok, false);
+  assert.equal(validateCalendarEvent({ ...single, startDate: "2027-02-31" }).ok, false);
+  assert.equal(validateCalendarEvent({ ...single, endDate: "2027-01-09" }).ok, false);
+  assert.equal(validateCalendarEvent({ ...single, endDate: "2028-01-11" }).ok, false); // 367 days inclusive
+  assert.equal(validateCalendarEvent({ ...single, endDate: "2028-01-10" }).ok, true); // 366 days inclusive
+  assert.equal(validateCalendarEvent({ ...single, location: "x".repeat(101) }).ok, false);
+  assert.equal(validateCalendarEvent({ ...single, note: "x".repeat(501) }).ok, false);
+
+  const multi = { id: "e1", title: "Programme", startDate: "2027-01-10", endDate: "2027-01-12", location: "", note: "", createdAt: "", updatedAt: "" };
+  assert.equal(calendarEventCovers(multi, "2027-01-09"), false);
+  assert.equal(calendarEventCovers(multi, "2027-01-10"), true);
+  assert.equal(calendarEventCovers(multi, "2027-01-11"), true);
+  assert.equal(calendarEventCovers(multi, "2027-01-12"), true);
+  assert.equal(calendarEventCovers(multi, "2027-01-13"), false);
+  assert.deepEqual(calendarEventsOn([multi], "2027-01-11").map((e) => e.id), ["e1"]);
+
+  const past = { ...multi, id: "past", startDate: "2026-12-01", endDate: "2026-12-02" };
+  const upcoming = { ...multi, id: "upcoming", startDate: "2027-02-01", endDate: "2027-02-01" };
+  assert.deepEqual(
+    sortCalendarEvents([past, upcoming, multi], "2027-01-11").map((e) => e.id),
+    ["e1", "upcoming", "past"],
+  );
+});
+
+
+test("booking confirmation message: Mustafa's exact sample format", () => {
+  const settings = {
+    id: "confirmationMessage",
+    staffNumber1: "+91 98765 43210",
+    staffNumber2: "+91 91234 56789",
+    googleLocationUrl: "https://maps.app.goo.gl/example",
+    instagramUrl: "https://www.instagram.com/raihanrooms/",
+    updatedAt: "",
+  };
+  assert.equal(
+    confirmationText(CONFIRMATION_PREVIEW_BOOKING, ["Room 304"], 1500, settings),
+    [
+      "Room is confirmed.",
+      "",
+      "Room: Room 304",
+      "Check-in: 28 Dec, 7:10 am",
+      "Check-out: 7 Jan, 2:35 pm",
+      "Total: ₹35,000  Received: ₹1,500",
+      "",
+      "Balance to pay: ₹33,500",
+      "",
+      "Please carry an ID (ITS card) proof for every guest.",
+      "Call and reconfirm your booking 24 hours before your arrival.",
+      "",
+      "Attending staff numbers:",
+      "1 - +91 98765 43210",
+      "2 - +91 91234 56789",
+      "",
+      "Google Location: https://maps.app.goo.gl/example",
+      "Instagram: https://www.instagram.com/raihanrooms/",
+    ].join("\n"),
+  );
+});
+
+test("booking confirmation message: rooms, paid, zero received, transit and unpriced", () => {
+  const settings = defaultConfirmationMessageSettings();
+  const multi = booking({
+    rooms: [{ roomId: "a", amount: 20000 }, { roomId: "b", amount: 15000 }],
+    start: "2026-12-28T07:10", end: "2027-01-07T14:35",
+  });
+  const multiText = replyText(multi, ["Room 304", "Room 303"], 35000, settings);
+  assert.match(multiText, /^Rooms are confirmed\./);
+  assert.match(multiText, /Rooms: Room 304, Room 303/);
+  assert.match(multiText, /Total: ₹35,000  Received: ₹35,000\n\nBalance to pay: ₹0/);
+
+  const zero = replyText(booking({ rooms: [{ roomId: "a", amount: 9000 }] }), ["Room 302-B"], 0, settings);
+  assert.match(zero, /Total: ₹9,000  Received: ₹0\n\nBalance to pay: ₹9,000/);
+
+  const transit = booking({
+    start: "2027-01-10T09:00", end: "2027-01-10T17:00",
+    rooms: [{ roomId: "a", amount: 1500 }],
+  });
+  assert.match(replyText(transit, ["Room 304"], 500, settings), /^Room is confirmed\./);
+  assert.match(replyText(transit, ["Room 304"], 500, settings), /Balance to pay: ₹1,000/);
+
+  const unpriced = booking({ rooms: [{ roomId: "a", amount: null }] });
+  const unpricedText = replyText(unpriced, ["Room 304"], 1500, settings);
+  assert.match(unpricedText, /Total: To be confirmed  Received: ₹1,500/);
+  assert.doesNotMatch(unpricedText, /Balance to pay/);
+});
+
+test("booking confirmation settings: blanks omitted, defaults and validation", () => {
+  const defaults = defaultConfirmationMessageSettings();
+  assert.equal(defaults.staffNumber1, "");
+  assert.equal(defaults.staffNumber2, "");
+  assert.equal(defaults.instagramUrl, "");
+  assert.match(defaults.googleLocationUrl, /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
+  assert.match(defaults.googleLocationUrl, /Begampura/);
+
+  const blankText = confirmationText(CONFIRMATION_PREVIEW_BOOKING, ["Room 304"], 1500, {
+    ...defaults, googleLocationUrl: "",
+  });
+  assert.doesNotMatch(blankText, /Attending staff numbers|1 -|Google Location|Instagram/);
+
+  // A saved blank Google link is respected; only a missing record gets the default.
+  assert.equal(withConfirmationMessageDefaults({ googleLocationUrl: "" }).googleLocationUrl, "");
+  assert.equal(withConfirmationMessageDefaults(null).googleLocationUrl, defaults.googleLocationUrl);
+
+  const ok = validateConfirmationMessageSettings({
+    staffNumber1: "+91 98765 43210",
+    staffNumber2: "",
+    googleLocationUrl: "maps.app.goo.gl/example",
+    instagramUrl: "@raihanrooms",
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.value.staffNumber1, "+91 98765 43210");
+  assert.equal(ok.value.googleLocationUrl, "https://maps.app.goo.gl/example");
+  assert.equal(ok.value.instagramUrl, "https://www.instagram.com/raihanrooms/");
+
+  assert.equal(validateConfirmationMessageSettings({
+    staffNumber1: "123", staffNumber2: "", googleLocationUrl: "", instagramUrl: "",
+  }).ok, false);
+  assert.equal(validateConfirmationMessageSettings({
+    staffNumber1: "", staffNumber2: "", googleLocationUrl: "not a link", instagramUrl: "",
+  }).ok, false);
+  assert.equal(validateConfirmationMessageSettings({
+    staffNumber1: "", staffNumber2: "", googleLocationUrl: "", instagramUrl: "https://",
+  }).ok, false);
+});
+
+test("pending booking WhatsApp text is unchanged", () => {
+  const pending = booking({ status: "pending", name: "Ahmed" });
+  assert.equal(
+    replyText(pending, ["Room 304"], 0, defaultConfirmationMessageSettings()),
+    "Salaam Ahmed, this is Raihan Rooms about your request for Room 304 (5 Jan to 7 Jan).",
+  );
+  const pendingTransit = booking({
+    status: "pending", name: "Ahmed",
+    start: "2027-01-10T09:00", end: "2027-01-10T17:00", rooms: [],
+  });
+  assert.match(replyText(pendingTransit, [], 0), /daytime request/);
 });

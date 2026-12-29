@@ -10,6 +10,7 @@ import {
   DoorOpen,
   Ellipsis,
   IndianRupee,
+  MessageCircle,
   ReceiptText,
   Shirt,
   Sun,
@@ -43,6 +44,7 @@ const GROUPS: { label: string; tabs: Tab[] }[] = [
     tabs: [
       { href: "/admin/rooms", label: "Rooms", icon: DoorOpen },
       { href: "/admin/rates", label: "Prices", icon: IndianRupee },
+      { href: "/admin/message-settings", label: "Message settings", icon: MessageCircle },
     ],
   },
 ];

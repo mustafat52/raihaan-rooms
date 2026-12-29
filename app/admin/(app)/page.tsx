@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { getBlocksEndingFrom, getBookings, getBookingsEndingFrom, getPayments, getRoomStatuses, getRooms } from "@/lib/data";
+import { requireAdmin } from "@/lib/auth";
+import { getBlocksEndingFrom, getBookings, getBookingsEndingFrom, getConfirmationMessageSettings, getPayments, getRoomStatuses, getRooms } from "@/lib/data";
 import { addMinutes, dayStatus, HOUSEKEEPING_BUFFER_MINUTES, isTransitRequest, recommendTransitRooms } from "@/lib/availability";
 import { fatemiLabel, festivalOn } from "@/lib/fatemi";
+import { fatemiOccasionsOn } from "@/lib/fatemi-occasions";
 import { addDays, datePart, fmtDate, fmtTime, money, nowIST, timePart } from "@/lib/time";
 import { monthStats, roomStats } from "@/lib/stats";
 import { paymentSummary, receivedFor } from "@/lib/payments";
@@ -42,15 +44,17 @@ const floorRank = (floor: string) => {
 };
 
 export default async function TodayPage() {
+  await requireAdmin();
   const now = nowIST();
   const today = now.date;
-  const [rooms, recent, pending, blocks, roomStatuses, payments] = await Promise.all([
+  const [rooms, recent, pending, blocks, roomStatuses, payments, messageSettings] = await Promise.all([
     getRooms(),
     getBookingsEndingFrom(addDays(today, -90)),
     getBookings([{ field: "status", eq: "pending" }]),
     getBlocksEndingFrom(today),
     getRoomStatuses(),
     getPayments(),
+    getConfirmationMessageSettings(),
   ]);
   const bookings = [...new Map([...recent, ...pending].map((b) => [b.id, b])).values()];
   const nameOf = (id: string) => rooms.find((r) => r.id === id)?.name ?? id;
@@ -90,7 +94,10 @@ export default async function TodayPage() {
     .filter((r) => r.nights > 0)
     .sort((a, b) => b.nights - a.nights)
     .slice(0, 5);
-  const festival = festivalOn(today);
+  const occasionsToday = fatemiOccasionsOn(today);
+  const festival = occasionsToday.length
+    ? occasionsToday.map((o) => o.name).join(" · ")
+    : festivalOn(today);
 
   const floors = [...new Set(active.map((r) => r.floor))].sort(
     (a, b) => floorRank(a) - floorRank(b) || a.localeCompare(b),
@@ -255,7 +262,7 @@ export default async function TodayPage() {
                   })()
                 : undefined;
               return (
-                <BookingRow key={b.id} booking={b} roomNames={names(b)} reply received={receivedFor(b, payments)} suggestion={suggestion} />
+                <BookingRow key={b.id} booking={b} roomNames={names(b)} reply received={receivedFor(b, payments)} suggestion={suggestion} messageSettings={messageSettings} />
               );
             })}
           </div>
@@ -274,7 +281,7 @@ export default async function TodayPage() {
                 <span className={`hidden px-3 py-3 text-sm font-semibold sm:block ${kind === "Arrival" ? "text-[#3d5c40]" : "text-[#5f6459]"}`}>{kind}</span>
                 <div className="min-w-0">
                   <span className="px-4 pt-2 text-xs font-bold uppercase tracking-[0.08em] text-[#7a7e72] sm:hidden">{kind}</span>
-                  <BookingRow booking={b} roomNames={names(b)} reply={kind === "Arrival"} received={receivedFor(b, payments)} />
+                  <BookingRow booking={b} roomNames={names(b)} reply={kind === "Arrival"} received={receivedFor(b, payments)} messageSettings={messageSettings} />
                 </div>
               </li>
             ))}
@@ -310,7 +317,7 @@ export default async function TodayPage() {
         ) : (
           <div className="ops-register">
             {soon.map((b) => (
-              <BookingRow key={b.id} booking={b} roomNames={names(b)} />
+              <BookingRow key={b.id} booking={b} roomNames={names(b)} messageSettings={messageSettings} />
             ))}
           </div>
         )}

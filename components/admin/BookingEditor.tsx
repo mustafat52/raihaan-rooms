@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircle, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import type { AdminRoom } from "@/lib/data";
-import type { Block, Booking, BookingStatus, Payment, RateRule } from "@/lib/types";
+import type { Block, Booking, BookingStatus, ConfirmationMessageSettings, Payment, RateRule } from "@/lib/types";
 import { deleteBooking, saveBooking } from "@/app/admin/actions";
 import { findConflicts, isTransitRequest, recommendTransitRooms } from "@/lib/availability";
 import { quote } from "@/lib/pricing";
@@ -12,7 +12,7 @@ import { addDays, datePart, fmtDT, fmtTime, joinDT, money, timePart } from "@/li
 import { receivedFor } from "@/lib/payments";
 import Link from "next/link";
 import { fatemiLabel } from "@/lib/fatemi";
-import { replyText, waLink } from "@/lib/admin-utils";
+import WhatsAppBookingButton from "./WhatsAppBookingButton";
 import { btnDark, btnLight, field } from "./Bits";
 
 export type Prefill = { date?: string; roomId?: string };
@@ -33,6 +33,7 @@ export default function BookingEditor({
   prefill,
   today,
   roomStatuses = {},
+  messageSettings,
 }: {
   rooms: AdminRoom[];
   bookings: Booking[];
@@ -43,6 +44,7 @@ export default function BookingEditor({
   prefill?: Prefill;
   today: string;
   roomStatuses?: Record<string, "ready" | "needs-cleaning">;
+  messageSettings: ConfirmationMessageSettings;
 }) {
   const router = useRouter();
   const [saving, startSave] = useTransition();
@@ -161,7 +163,13 @@ export default function BookingEditor({
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-      router.push(status === "pending" ? "/admin/bookings?f=requests" : "/admin/bookings?f=upcoming");
+      router.push(
+        status === "confirmed" && r.id
+          ? `/admin/bookings?f=upcoming&confirmed=${encodeURIComponent(r.id)}`
+          : status === "pending"
+            ? "/admin/bookings?f=requests"
+            : "/admin/bookings?f=upcoming",
+      );
       router.refresh();
     });
   }
@@ -466,20 +474,31 @@ export default function BookingEditor({
       </section>
 
       {booking && (
-        <div className="flex flex-wrap gap-2">
-          {booking.phone && (
-            <a
-              href={waLink(booking.phone, replyText(booking, picked.map((id) => rooms.find((r) => r.id === id)?.name ?? id), received))}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`${btnLight} text-[#3d5c40]`}
-            >
-              <MessageCircle size={16} aria-hidden /> Message on WhatsApp
-            </a>
+        <div>
+          <div className="flex flex-wrap gap-2">
+            <WhatsAppBookingButton
+              booking={booking}
+              roomNames={booking.rooms.map((r) => rooms.find((room) => room.id === r.roomId)?.name ?? r.roomId)}
+              received={received}
+              settings={messageSettings}
+            />
+            <button type="button" onClick={remove} disabled={saving} className={`${btnLight} text-[#8f3d31]`}>
+              <Trash2 size={16} aria-hidden /> Delete
+            </button>
+          </div>
+          {booking.status === "confirmed" && !booking.phone && (
+            <p className="mt-2 text-sm font-medium text-[#7c5a12]">
+              Add a WhatsApp number above and save before sending the confirmation.
+            </p>
           )}
-          <button type="button" onClick={remove} disabled={saving} className={`${btnLight} text-[#8f3d31]`}>
-            <Trash2 size={16} aria-hidden /> Delete
-          </button>
+          {booking.status === "confirmed" && booking.rooms.some((r) => r.amount == null) && (
+            <p className="mt-2 text-sm font-medium text-[#7c5a12]">
+              Price is not set yet. Sending now will say “Total: To be confirmed” and will not show a balance.
+            </p>
+          )}
+          {booking.status !== "confirmed" && status === "confirmed" && (
+            <p className="mt-2 text-sm text-[#5f6459]">Save and lock the room first; the next screen will show Send confirmation.</p>
+          )}
         </div>
       )}
 

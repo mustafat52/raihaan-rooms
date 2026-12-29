@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { getBlocks, getBookings, getPayments, getRoomStatuses, getRooms } from "@/lib/data";
+import { requireAdmin } from "@/lib/auth";
+import { getBlocks, getBookings, getConfirmationMessageSettings, getPayments, getRoomStatuses, getRooms } from "@/lib/data";
 import { todayIST } from "@/lib/time";
 import BookingList, { type FilterKey } from "@/components/admin/BookingList";
 import { PageTitle, btnDark } from "@/components/admin/Bits";
@@ -9,9 +10,10 @@ import { PageTitle, btnDark } from "@/components/admin/Bits";
 export const metadata: Metadata = { title: "Bookings" };
 const KEYS: FilterKey[] = ["requests", "upcoming", "inhouse", "past", "cancelled", "all"];
 
-export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
-  const { f } = await searchParams;
-  const [bookings, rooms, payments, blocks, statuses] = await Promise.all([getBookings(), getRooms(), getPayments(), getBlocks(), getRoomStatuses()]);
+export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ f?: string; confirmed?: string }> }) {
+  await requireAdmin();
+  const { f, confirmed } = await searchParams;
+  const [bookings, rooms, payments, blocks, statuses, messageSettings] = await Promise.all([getBookings(), getRooms(), getPayments(), getBlocks(), getRoomStatuses(), getConfirmationMessageSettings()]);
   const initial = KEYS.includes(f as FilterKey) ? (f as FilterKey) : "upcoming";
   return (
     <div>
@@ -29,6 +31,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         rooms={rooms}
         blocks={blocks}
         roomStatuses={Object.fromEntries([...statuses].map(([id, st]) => [id, st.status]))}
+        messageSettings={messageSettings}
+        justConfirmedId={confirmed}
       />
     </div>
   );

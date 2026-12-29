@@ -173,3 +173,27 @@ export type LaundryOrder = {
   updatedAt: string;
   completedAt: string | null;
 };
+
+/** An owner-created informational calendar event. It never blocks rooms or changes prices. */
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  /** Inclusive first date, YYYY-MM-DD. */
+  startDate: string;
+  /** Inclusive last date, YYYY-MM-DD. Same as startDate for a single-day event. */
+  endDate: string;
+  location: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** Owner-editable footer details for the confirmed-booking WhatsApp message. */
+export type ConfirmationMessageSettings = {
+  id: "confirmationMessage";
+  staffNumber1: string;
+  staffNumber2: string;
+  googleLocationUrl: string;
+  instagramUrl: string;
+  updatedAt: string;
+};

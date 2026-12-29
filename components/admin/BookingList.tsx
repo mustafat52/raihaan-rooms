@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { Check, MessageCircle, Pencil, Search, X } from "lucide-react";
-import type { Block, Booking, Payment } from "@/lib/types";
+import { Check, Pencil, Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import type { Block, Booking, ConfirmationMessageSettings, Payment } from "@/lib/types";
 import type { AdminRoom } from "@/lib/data";
 import { isTransitRequest, recommendTransitRooms } from "@/lib/availability";
 import { setBookingStatus } from "@/app/admin/actions";
 import { datePart, diffDays, fmtDate, fmtTime, money, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
-import { replyText, waLink } from "@/lib/admin-utils";
+import WhatsAppBookingButton from "./WhatsAppBookingButton";
 import { paymentSummary } from "@/lib/payments";
 import { EmptyState, StatusBadge, btnLight } from "./Bits";
 
@@ -52,6 +53,8 @@ export default function BookingList({
   rooms = [],
   blocks = [],
   roomStatuses = {},
+  messageSettings,
+  justConfirmedId,
 }: {
   bookings: Booking[];
   payments: Payment[];
@@ -61,7 +64,10 @@ export default function BookingList({
   rooms?: AdminRoom[];
   blocks?: Block[];
   roomStatuses?: Record<string, "ready" | "needs-cleaning">;
+  messageSettings: ConfirmationMessageSettings;
+  justConfirmedId?: string;
 }) {
+  const router = useRouter();
   const [filter, setFilter] = useState<FilterKey>(initial);
   const [q, setQ] = useState("");
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
@@ -87,9 +93,21 @@ export default function BookingList({
     setError(null);
     start(async () => {
       const r = await setBookingStatus(id, status);
-      if (!r.ok) setError({ id, text: r.error });
+      if (!r.ok) {
+        setError({ id, text: r.error });
+        return;
+      }
+      if (status === "confirmed") {
+        // Land on the next step instead of silently moving the row away.
+        router.push(`/admin/bookings?f=upcoming&confirmed=${encodeURIComponent(id)}`);
+      }
+      router.refresh();
     });
   }
+
+  const justConfirmed = justConfirmedId
+    ? bookings.find((b) => b.id === justConfirmedId && b.status === "confirmed")
+    : undefined;
 
   return (
     <div>
@@ -104,6 +122,43 @@ export default function BookingList({
           className="min-h-11 w-full rounded-lg border border-[#c9bfa6] bg-white py-2.5 pl-10 pr-3 text-base placeholder:text-[#7a7e72] focus:border-[#3d5c40] focus:outline-none focus:ring-2 focus:ring-[#3d5c40]/25"
         />
       </div></div>
+
+      {justConfirmed && (
+        <section
+          aria-label="Booking confirmed"
+          className="mb-4 rounded-lg border border-[#3d5c40] bg-[#eef0e6] px-4 py-4"
+        >
+          <p className="font-semibold text-[#22251f]">
+            {justConfirmed.rooms.length === 1 ? "Room locked" : "Rooms locked"} — send the confirmation
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-[#454a40]">
+            {justConfirmed.name} · {justConfirmed.rooms.map((r) => roomNames[r.roomId] ?? r.roomId).join(", ")} ·{" "}
+            {fmtDate(datePart(justConfirmed.start), "day")}, {fmtTime(timePart(justConfirmed.start))} to{" "}
+            {fmtDate(datePart(justConfirmed.end), "day")}, {fmtTime(timePart(justConfirmed.end))}
+          </p>
+          {!justConfirmed.phone && (
+            <p className="mt-2 text-sm font-medium text-[#7c5a12]">
+              No WhatsApp number on this booking, so the confirmation cannot be sent. Add the number in Edit.
+            </p>
+          )}
+          {paymentSummary(justConfirmed, payments).total == null && (
+            <p className="mt-2 text-sm font-medium text-[#7c5a12]">
+              Price is not set yet. The message will say “Total: To be confirmed” and will not show a balance.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <WhatsAppBookingButton
+              booking={justConfirmed}
+              roomNames={justConfirmed.rooms.map((r) => roomNames[r.roomId] ?? r.roomId)}
+              received={paymentSummary(justConfirmed, payments).received}
+              settings={messageSettings}
+            />
+            <Link href="/admin/bookings?f=upcoming" className={btnLight}>
+              Done
+            </Link>
+          </div>
+        </section>
+      )}
 
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filter bookings">
         {FILTERS.map((f) => (
@@ -213,16 +268,7 @@ export default function BookingList({
                   )}
                 </Link>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:[&>*]:flex-none sm:[&>*]:!px-5">
-                  {b.phone && (
-                    <a
-                      href={waLink(b.phone, replyText(b, names, received))}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`${btnLight} text-[#3d5c40]`}
-                    >
-                      <MessageCircle size={16} aria-hidden /> WhatsApp
-                    </a>
-                  )}
+                  <WhatsAppBookingButton booking={b} roomNames={names} received={received} settings={messageSettings} />
                   {b.status === "pending" &&
                     (b.rooms.length === 0 ? (
                       <Link href={`/admin/bookings/${b.id}`} className={`${btnLight} !border-[#b07d1e] !bg-[#fbf3df]`}>

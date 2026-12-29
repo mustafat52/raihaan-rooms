@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { MessageCircle } from "lucide-react";
-import type { Booking } from "@/lib/types";
+import type { Booking, ConfirmationMessageSettings } from "@/lib/types";
 import { datePart, diffDays, fmtDate, fmtTime, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
-import { replyText, waLink } from "@/lib/admin-utils";
+import WhatsAppBookingButton from "./WhatsAppBookingButton";
 import { StatusBadge } from "./Bits";
 
 /** One line in the booking register: room, guest, exact times, status. */
@@ -13,11 +12,13 @@ export default function BookingRow({
   reply = false,
   received,
   suggestion,
+  messageSettings,
 }: {
   booking: Booking;
   roomNames: string[];
   reply?: boolean;
   received?: number;
+  messageSettings: ConfirmationMessageSettings;
   /** For transit requests: "Suggested: 302-B · 501 C · G1" or the no-fit line. */
   suggestion?: string;
 }) {
@@ -38,19 +39,20 @@ export default function BookingRow({
             <span className="text-[#7c5a12]"> · {fatemiLabel(datePart(b.start))}</span>
           </span>
           {suggestion && <span className="mt-0.5 block truncate text-sm font-medium text-[#3d5c40]">{suggestion}</span>}
+          {reply && !b.phone && (
+            <span className="mt-0.5 block text-sm font-medium text-[#7c5a12]">No WhatsApp number — confirmation cannot be sent</span>
+          )}
         </span>
         <StatusBadge status={b.status} />
       </Link>
-      {reply && b.phone && (
-        <a
-          href={waLink(b.phone, replyText(b, roomNames, received ?? b.advance))}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Reply to ${b.name} on WhatsApp`}
-          className="flex w-12 shrink-0 items-center justify-center border-l border-[#e3dbc8] text-[#3d5c40] hover:bg-[#eef0e6]"
-        >
-          <MessageCircle size={20} aria-hidden />
-        </a>
+      {reply && (
+        <WhatsAppBookingButton
+          booking={b}
+          roomNames={roomNames}
+          received={received ?? b.advance}
+          settings={messageSettings}
+          compact
+        />
       )}
     </div>
   );

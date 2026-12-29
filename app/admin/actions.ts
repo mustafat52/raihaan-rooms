@@ -15,6 +15,8 @@ import {
   PAYMENT_METHODS,
   type Block,
   type Booking,
+  type CalendarEvent,
+  type ConfirmationMessageSettings,
   type BookingStatus,
   type Expense,
   type Payment,
@@ -27,6 +29,11 @@ import {
   type WifiRequest,
 } from "@/lib/types";
 import { bookingTotal, receivedFor } from "@/lib/payments";
+import { validateCalendarEvent, type CalendarEventInput } from "@/lib/calendar-events";
+import {
+  validateConfirmationMessageSettings,
+  type ConfirmationMessageSettingsInput,
+} from "@/lib/confirmation-message";
 import { deletePhoto, isAllowedPhoto, isUploaded, savePhoto, sniff } from "@/lib/storage";
 import {
   addStayIdPhoto,
@@ -41,6 +48,8 @@ import {
 } from "@/lib/stay-service";
 
 export type { GuestInput, StayResult };
+export type { CalendarEventInput };
+export type { ConfirmationMessageSettingsInput };
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -710,5 +719,64 @@ export async function deleteLaundryOrder(id: string): Promise<Result> {
     await db.del("laundryOrders", order.id);
     refresh();
     return { ok: true };
+  });
+}
+
+
+// ---------- custom calendar events ----------
+// Informational only: these never block rooms or change availability/pricing.
+
+export async function saveCalendarEvent(input: CalendarEventInput): Promise<Result> {
+  return withSerial("calendarEvents", async () => {
+    await requireAdmin();
+    const checked = validateCalendarEvent(input);
+    if (!checked.ok) return checked;
+    const existing = input.id ? await db.get<CalendarEvent>("calendarEvents", text(input.id, 40)) : null;
+    if (input.id && !existing) return { ok: false, error: "This event no longer exists." };
+    const now = new Date().toISOString();
+    const event: CalendarEvent = {
+      id: existing?.id ?? newId(),
+      ...checked.value,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    await db.put("calendarEvents", event.id, event);
+    revalidatePath("/admin", "layout");
+    return { ok: true, id: event.id };
+  });
+}
+
+export async function deleteCalendarEvent(id: string): Promise<Result> {
+  return withSerial("calendarEvents", async () => {
+    await requireAdmin();
+    const event = await db.get<CalendarEvent>("calendarEvents", text(id, 40));
+    if (!event) return { ok: false, error: "This event no longer exists." };
+    await db.del("calendarEvents", event.id);
+    revalidatePath("/admin", "layout");
+    return { ok: true };
+  });
+}
+
+// ---------- booking-confirmation message settings ----------
+
+export type ConfirmationMessageSettingsResult =
+  | { ok: true; settings: ConfirmationMessageSettings }
+  | { ok: false; error: string };
+
+export async function saveConfirmationMessageSettings(
+  input: ConfirmationMessageSettingsInput,
+): Promise<ConfirmationMessageSettingsResult> {
+  return withSerial("confirmationMessageSettings", async () => {
+    await requireAdmin();
+    const checked = validateConfirmationMessageSettings(input);
+    if (!checked.ok) return checked;
+    const settings: ConfirmationMessageSettings = {
+      id: "confirmationMessage",
+      ...checked.value,
+      updatedAt: new Date().toISOString(),
+    };
+    await db.put("settings", settings.id, settings);
+    revalidatePath("/admin", "layout");
+    return { ok: true, settings };
   });
 }

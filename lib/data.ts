@@ -1,7 +1,8 @@
 import { db } from "./db";
 import type { Where } from "./db/types";
 import { ROOMS, type Room } from "./rooms";
-import type { Block, Booking, Expense, LaundryOrder, Payment, RateRule, RoomSetting, RoomStatus, WifiRequest } from "./types";
+import type { Block, Booking, CalendarEvent, ConfirmationMessageSettings, Expense, LaundryOrder, Payment, RateRule, RoomSetting, RoomStatus, WifiRequest } from "./types";
+import { withConfirmationMessageDefaults } from "./confirmation-message";
 
 export type AdminRoom = Room & { baseRate: number | null; active: boolean };
 
@@ -70,4 +71,16 @@ export async function getLaundryOrders(where?: Where[]): Promise<LaundryOrder[]>
   const list = await db.list<LaundryOrder>("laundryOrders", where);
   const rank = { new: 0, "in-progress": 1, completed: 2, cancelled: 3 } as const;
   return list.sort((a, b) => rank[a.status] - rank[b.status] || b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getCalendarEvents(where?: Where[]): Promise<CalendarEvent[]> {
+  const list = await db.list<CalendarEvent>("calendarEvents", where);
+  return list.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.endDate.localeCompare(b.endDate));
+}
+
+/** Confirmation-message footer settings, with the existing Google Maps address as the default location. */
+export async function getConfirmationMessageSettings(): Promise<ConfirmationMessageSettings> {
+  return withConfirmationMessageDefaults(
+    await db.get<ConfirmationMessageSettings>("settings", "confirmationMessage"),
+  );
 }
