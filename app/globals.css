@@ -277,7 +277,14 @@
   }
   .ops h1,
   .ops h2,
-  .ops h3,
+  .ops h3 {
+    font-family: var(--font-sans);
+    font-weight: 650;
+    letter-spacing: -0.018em;
+    line-height: 1.18;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
   .ops .font-display {
     font-family: var(--font-sans);
     font-weight: 650;

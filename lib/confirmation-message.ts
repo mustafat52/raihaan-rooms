@@ -177,9 +177,15 @@ export function replyText(
   if (booking.status === "cancelled") return cancellationText(booking, roomNames, received);
 
   if (datePart(booking.start) === datePart(booking.end)) {
+    if (booking.source === "simple") {
+      return `${ADMIN.greeting} ${booking.name}, this is Raihan Rooms about your room request for ${fmtDate(datePart(booking.start))}. We will confirm your room and the exact time with you.`;
+    }
     return `${ADMIN.greeting} ${booking.name}, this is Raihan Rooms about your daytime request on ${fmtDT(booking.start)} to ${fmtTime(timePart(booking.end))}.`;
   }
   const stay = `${fmtDate(datePart(booking.start))} to ${fmtDate(datePart(booking.end))}`;
+  if (roomNames.length === 0) {
+    return `${ADMIN.greeting} ${booking.name}, this is Raihan Rooms about your room request (${stay}). We will confirm your room with you.`;
+  }
   return `${ADMIN.greeting} ${booking.name}, this is Raihan Rooms about your request for ${roomNames.join(", ")} (${stay}).`;
 }
 

@@ -6,7 +6,7 @@ import { Check, Pencil, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { Block, Booking, ConfirmationMessageSettings, Payment } from "@/lib/types";
 import type { AdminRoom } from "@/lib/data";
-import { isTransitRequest, recommendTransitRooms } from "@/lib/availability";
+import { isTransitRequest, needsRoomSuggestions, prefersGroundFloor, recommendRoomsForRequest } from "@/lib/availability";
 import { cancelBooking, setBookingStatus } from "@/app/admin/actions";
 import CancelBookingDialog, { type ArrivedState } from "./CancelBookingDialog";
 import { refundLabel } from "@/lib/cancellation";
@@ -14,7 +14,7 @@ import { datePart, diffDays, fmtDate, fmtTime, money, timePart } from "@/lib/tim
 import { fatemiLabel } from "@/lib/fatemi";
 import WhatsAppBookingButton from "./WhatsAppBookingButton";
 import { paymentSummary } from "@/lib/payments";
-import { EmptyState, StatusBadge, btnLight } from "./Bits";
+import { EmptyState, SimpleFormBadge, StatusBadge, btnLight } from "./Bits";
 
 export type FilterKey = "requests" | "upcoming" | "inhouse" | "past" | "cancelled" | "all";
 
@@ -261,20 +261,23 @@ export default function BookingList({
             const names = b.rooms.map((r) => roomNames[r.roomId] ?? r.roomId);
             const nights = Math.max(1, diffDays(datePart(b.start), datePart(b.end)));
             const transit = isTransitRequest(b);
-            const suggestion = transit
+            const suggestion = needsRoomSuggestions(b)
               ? (() => {
-                  const rec = recommendTransitRooms({
+                  const rec = recommendRoomsForRequest({
                     rooms,
                     bookings,
                     blocks,
                     range: { start: b.start, end: b.end },
                     partySize: b.adults + b.children,
                     ignoreBookingId: b.id,
+                    preferGroundFloor: prefersGroundFloor(b),
                     roomStatuses,
                   });
                   return rec.suggestions.length
                     ? `Suggested: ${rec.suggestions.slice(0, 3).map((x) => x.room.name.replace(/^Room\s+/i, "")).join(" · ")}`
-                    : "No room fits these hours — open for nearest options";
+                    : transit
+                      ? "No room fits these hours — open for nearest options"
+                      : "No room fits these dates — open for nearest options";
                 })()
               : null;
             const { total, received, balance } = paymentSummary(b, payments);
@@ -291,11 +294,20 @@ export default function BookingList({
                 />
                 <Link href={`/admin/bookings/${b.id}`} className="block">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="truncate text-base font-semibold">{b.name}</p>
+                    <p className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-base font-semibold">{b.name}</span>
+                      {b.source === "simple" && <SimpleFormBadge />}
+                    </p>
                     <StatusBadge status={b.status} />
                   </div>
                   <p className="mt-0.5 truncate text-sm font-medium text-[#34382f]">{names.length ? names.join(", ") : transit ? "Transit · room to be allotted" : "Room to be allotted"}</p>
                   {suggestion && <p className="mt-0.5 truncate text-sm font-medium text-[#3d5c40]">{suggestion}</p>}
+                  {b.source === "simple" && b.approxArrival && (
+                    <p className="mt-0.5 truncate text-sm text-[#5f6459]">
+                      Approx arrival: {b.approxArrival} — confirm exact time on call
+                      {b.needs?.length ? ` · Needs: ${b.needs.join(", ")}` : ""}
+                    </p>
+                  )}
                   <p className="mt-1 text-sm">
                     <span>
                       {fmtDate(datePart(b.start), "day")}, {fmtTime(timePart(b.start))} → {fmtDate(datePart(b.end), "day")},{" "}
@@ -319,7 +331,10 @@ export default function BookingList({
                     </p>
                   ) : (
                     b.status !== "cancelled" &&
-                    !transit && <p className="mt-1 text-sm font-medium text-[#8f3d31]">No price set yet</p>
+                    !transit &&
+                    !(b.source === "simple" && b.rooms.length === 0) && (
+                      <p className="mt-1 text-sm font-medium text-[#8f3d31]">No price set yet</p>
+                    )
                   )}
                   {b.status === "cancelled" && b.cancellation && (
                     <p className="mt-1 text-sm text-[#5f6459]">

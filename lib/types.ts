@@ -49,7 +49,14 @@ export type BookingRoom = { roomId: string; amount: number | null };
 export type Booking = {
   id: string;
   status: BookingStatus;
-  source: "website" | "manual";
+  /** "simple" = the elderly-first /easy-booking form; owner allots the room. */
+  source: "website" | "manual" | "simple";
+  /** Simple form only: approximate arrival label, e.g. "Morning (around 9 in the morning)". */
+  approxArrival?: string;
+  /** Simple form same-day only: approximate leaving label. Null/absent overnight. */
+  approxLeaving?: string | null;
+  /** Simple form only: ticked needs, e.g. ["Ground floor", "Lift needed"]. */
+  needs?: string[];
   name: string;
   phone: string;
   its: string;

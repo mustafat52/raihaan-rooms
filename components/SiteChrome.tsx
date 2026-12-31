@@ -14,7 +14,7 @@ const BudgetFab = dynamic(() => import("./BudgetFab"));
 
 export default function SiteChrome({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  if (path.startsWith("/admin") || path.startsWith("/staff") || path === "/login" || path === "/laundary" || path === "/laundry") return <>{children}</>;
+  if (path.startsWith("/admin") || path.startsWith("/staff") || path === "/login" || path === "/laundary" || path === "/laundry" || path === "/easy-booking" || path === "/simple") return <>{children}</>;
   return (
     <BookingProvider>
       <SiteHeader />

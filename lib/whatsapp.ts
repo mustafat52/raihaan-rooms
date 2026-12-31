@@ -14,6 +14,11 @@ export type BookingRequest = {
   departure: string;
   /** A few hours in the day, no overnight stay. No room is chosen; the owner allots one. */
   daytime?: boolean;
+  /** Simple form (/easy-booking): no room chosen, approximate times, owner calls. */
+  simple?: boolean;
+  approxArrival?: string;
+  approxLeaving?: string | null;
+  needs?: string[];
   adults: number;
   children: number;
   rooms: Room[];
@@ -30,7 +35,8 @@ export function buildMessage(b: BookingRequest): string {
   const line = (label: string, value: string) => (value ? `${label}: ${value}` : "");
 
   const lines = [
-    `*New booking request: ${SITE.name}*`,
+    b.simple ? `*New simple-form request: ${SITE.name}*` : `*New booking request: ${SITE.name}*`,
+    ...(b.simple ? ["Guest used the simple form and did not choose a room. Please allot a room and call them."] : []),
     "",
     line("Name", b.name),
     line("WhatsApp", b.phone),
@@ -51,11 +57,22 @@ export function buildMessage(b: BookingRequest): string {
           line("Arrival time", b.arrival ? fmtTime(b.arrival) : ""),
           line("Check-out time", b.departure ? fmtTime(b.departure) : ""),
         ]),
+    ...(b.simple && b.approxArrival
+      ? [line("Approx arrival", `${b.approxArrival} — confirm exact time on the call`)]
+      : []),
+    ...(b.simple
+      ? [
+          b.approxLeaving
+            ? line("Approx leaving (same day)", `${b.approxLeaving} — confirm exact time on the call`)
+            : "Leaving day only was given — confirm exact leaving time on the call",
+        ]
+      : []),
     // Children is a required explicit choice, so 0 is stated too.
     `Guests: ${b.adults} adult${b.adults === 1 ? "" : "s"}, ${b.children} child${b.children === 1 ? "" : "ren"}`,
+    ...(b.needs?.length ? [line("Needs", b.needs.join(", "))] : []),
     "",
     "*Rooms*",
-    ...(b.daytime ? ["Room to be allotted by the owner"] : []),
+    ...(b.rooms.length === 0 ? ["Room to be allotted by the owner"] : []),
     ...b.rooms.map((r) => {
       const t = b.estimates.find((e) => e.roomId === r.id)?.total;
       return `- ${r.name} (${r.typeLabel})${t != null ? `: ${inr(t)}` : ""}`;

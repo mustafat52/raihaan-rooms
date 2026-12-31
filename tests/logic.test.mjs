@@ -4,7 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isValidDate, isValidDT, isValidMonth, addDays, diffDays } from "../.test-build/time.js";
-import { overlaps, findConflicts, staysTooClose, dayStatus, isTransitRequest, recommendTransitRooms } from "../.test-build/availability.js";
+import { overlaps, findConflicts, staysTooClose, dayStatus, isTransitRequest, needsRoomSuggestions, recommendRoomsForRequest, recommendTransitRooms } from "../.test-build/availability.js";
+import { APPROX_TIMES, buildEasyBookingRequest, easyBookingIsValid, validateEasyBooking } from "../.test-build/easy-booking.js";
 import { roomBusy, roomAvailability, nightOccupied, rangeHasOccupiedNight } from "../.test-build/public-pricing.js";
 import { paymentSummary, paymentLine } from "../.test-build/payments.js";
 import { validateEnquiry, enquiryIsValid } from "../.test-build/enquiry-validation.js";
@@ -726,4 +727,174 @@ test("re-confirming archives the cancellation; month summary does not double-cou
   const s = cancellationMonthSummary([overCharge], "2026-12");
   assert.equal(s.chargesRetained, 1500); // only what was actually received is kept
   assert.equal(s.stillToCollect, 500);
+});
+
+/* Elderly simple form (/easy-booking) */
+
+const easy = (over) => ({
+  name: "Hajra Ben", phone: "98765 43210", its: "12345678",
+  arrivalDate: "2027-01-10", arrivalTime: "morning",
+  leavingDate: "2027-01-12", leavingTime: "",
+  adults: 2, children: 0, city: "", needs: [], notes: "",
+  ...over,
+});
+const EASY_TODAY = "2026-12-30";
+
+test("simple form: complete request passes; city, needs and notes are optional", () => {
+  assert.equal(easyBookingIsValid(easy({}), EASY_TODAY), true);
+  assert.equal(easyBookingIsValid(easy({ city: "Mumbai", needs: ["Ground floor"], notes: "Near lift" }), EASY_TODAY), true);
+  assert.equal(easyBookingIsValid(easy({ children: 3 }), EASY_TODAY), true);
+});
+
+test("simple form: ITS is compulsory and must be exactly 8 digits", () => {
+  for (const its of ["", " ", "1234567", "123456789", "1234abcd"]) {
+    assert.ok(validateEasyBooking(easy({ its }), EASY_TODAY).its, `ITS ${JSON.stringify(its)} must be rejected`);
+  }
+  assert.equal(validateEasyBooking(easy({ its: "1234 5678" }), EASY_TODAY).its, undefined);
+});
+
+test("simple form: name, phone, dates, approx time and adults are required", () => {
+  for (const [over, field] of [
+    [{ name: " " }, "name"],
+    [{ phone: "" }, "phone"],
+    [{ phone: "12345" }, "phone"],
+    [{ arrivalDate: "" }, "arrivalDate"],
+    [{ arrivalDate: "2026-12-29" }, "arrivalDate"], // already passed
+    [{ arrivalDate: "2027-02-31" }, "arrivalDate"], // not a real date
+    [{ arrivalTime: "" }, "arrivalTime"],
+    [{ arrivalTime: "noon" }, "arrivalTime"],
+    [{ leavingDate: "" }, "leavingDate"],
+    [{ leavingDate: "2027-01-09" }, "leavingDate"], // before arrival
+    [{ adults: 0 }, "adults"],
+    [{ adults: undefined }, "adults"],
+    [{ children: -1 }, "children"],
+  ]) {
+    assert.ok(validateEasyBooking(easy(over), EASY_TODAY)[field], `${field} should be required: ${JSON.stringify(over)}`);
+  }
+});
+
+test("simple form: same-day leaving needs a later approx leaving time", () => {
+  const sameDay = { leavingDate: "2027-01-10", arrivalTime: "morning" };
+  assert.ok(validateEasyBooking(easy({ ...sameDay, leavingTime: "" }), EASY_TODAY).leavingTime);
+  assert.ok(validateEasyBooking(easy({ ...sameDay, leavingTime: "morning" }), EASY_TODAY).leavingTime);
+  assert.equal(easyBookingIsValid(easy({ ...sameDay, leavingTime: "evening" }), EASY_TODAY), true);
+  // Night arrival cannot leave the same day.
+  assert.ok(validateEasyBooking(easy({ ...sameDay, arrivalTime: "night", leavingTime: "night" }), EASY_TODAY).leavingTime);
+});
+
+test("simple form: approx times map to stored times and labels are preserved", () => {
+  assert.deepEqual(APPROX_TIMES.map((t) => [t.key, t.time]), [
+    ["morning", "09:00"], ["afternoon", "14:00"], ["evening", "18:00"], ["night", "21:00"],
+  ]);
+  const overnight = buildEasyBookingRequest(easy({ needs: ["Ground floor", "Bogus need", "Lift needed"], notes: "Slow walking" }));
+  assert.equal(overnight.start, "2027-01-10T09:00");
+  assert.equal(overnight.end, "2027-01-12T11:00"); // leaving-day placeholder, labelled approximate
+  assert.equal(overnight.sameDay, false);
+  assert.match(overnight.approxArrival, /^Morning \(around 9/);
+  assert.equal(overnight.approxLeaving, null);
+  assert.deepEqual(overnight.needs, ["Ground floor", "Lift needed"]); // unknown needs dropped
+  assert.match(overnight.notes, /Simple form request/);
+  assert.match(overnight.notes, /Approx arrival: Morning/);
+  assert.match(overnight.notes, /Needs: Ground floor, Lift needed/);
+  assert.match(overnight.notes, /Slow walking/);
+  assert.equal(overnight.its, "12345678");
+
+  const sameDay = buildEasyBookingRequest(easy({ leavingDate: "2027-01-10", leavingTime: "evening" }));
+  assert.equal(sameDay.start, "2027-01-10T09:00");
+  assert.equal(sameDay.end, "2027-01-10T18:00");
+  assert.equal(sameDay.sameDay, true);
+  assert.match(sameDay.approxLeaving, /^Evening \(around 6/);
+});
+
+test("simple form: roomless overnight simple request gets ranked suggestions", () => {
+  const simpleOvernight = booking({
+    status: "pending", source: "simple", rooms: [],
+    start: "2027-01-10T09:00", end: "2027-01-12T11:00",
+  });
+  assert.equal(needsRoomSuggestions(simpleOvernight), true);
+  assert.equal(isTransitRequest(simpleOvernight), false); // not transit, still suggested
+  // Website overnight requests already chose rooms; manual roomless is not auto-suggested.
+  assert.equal(needsRoomSuggestions({ ...simpleOvernight, source: "website" }), false);
+  assert.equal(needsRoomSuggestions({ ...simpleOvernight, source: "manual" }), false);
+  assert.equal(needsRoomSuggestions({ ...simpleOvernight, rooms: [{ roomId: "r", amount: null }] }), false);
+  assert.equal(needsRoomSuggestions({ ...simpleOvernight, status: "confirmed" }), false);
+  // Transit detection is unchanged.
+  assert.equal(needsRoomSuggestions(booking({
+    status: "pending", source: "website", rooms: [],
+    start: "2027-01-10T10:00", end: "2027-01-10T14:00",
+  })), true);
+
+  const rooms = [
+    troom({ id: "big", name: "Room Big", sleeps: 6, floor: "Ground floor" }),
+    troom({ id: "small", name: "Room Small", sleeps: 2, floor: "5th floor" }),
+    troom({ id: "taken", name: "Room Taken", sleeps: 2, floor: "Ground floor" }),
+  ];
+  const bookings = [booking({
+    id: "clash", start: "2027-01-11T10:00", end: "2027-01-13T10:00",
+    rooms: [{ roomId: "taken", amount: 1000 }],
+  })];
+  const rec = recommendRoomsForRequest({
+    rooms, bookings, blocks: [],
+    range: { start: simpleOvernight.start, end: simpleOvernight.end },
+    partySize: 2, ignoreBookingId: simpleOvernight.id,
+  });
+  assert.deepEqual(rec.suggestions.map((x) => x.room.id), ["small", "big"]);
+  assert.match(rec.suggestions[0].reasons.join(" "), /Free for the whole stay/);
+});
+
+test("simple form does not weaken the main /book enquiry rules", () => {
+  // Main enquiry still requires ITS, city, exact times and a chosen room.
+  assert.ok(validateEnquiry(enquiry({ its: "" })).its);
+  assert.ok(validateEnquiry(enquiry({ city: "" })).city);
+  assert.ok(validateEnquiry(enquiry({ arrival: "" })).times);
+  assert.ok(validateEnquiry(enquiry({ roomCount: 0 })).rooms);
+});
+
+test("simple form: ground-floor need pushes ground rooms up suggestions", () => {
+  const rooms = [
+    troom({ id: "up", name: "Room Up", sleeps: 2, floor: "3rd floor" }),
+    troom({ id: "ground", name: "Room Ground", sleeps: 2, floor: "Ground floor" }),
+  ];
+  const range = { start: "2027-01-10T09:00", end: "2027-01-12T11:00" };
+  const rec = recommendRoomsForRequest({ rooms, bookings: [], blocks: [], range, partySize: 2, preferGroundFloor: true });
+  assert.equal(rec.suggestions[0].room.id, "ground");
+  assert.match(rec.suggestions[0].reasons.join(" "), /Ground floor, as requested/);
+});
+
+// --- Random-testing pass, 31 Dec 2026: regression tests for bugs found ---
+import { inHijriRange } from "../.test-build/fatemi.js";
+
+test("random pass: ground-floor need outranks a tighter gap upstairs", () => {
+  const rooms = [
+    troom({ id: "up", name: "Room Up", sleeps: 2, floor: "3rd floor" }),
+    troom({ id: "ground", name: "Room Ground", sleeps: 2, floor: "Ground floor" }),
+  ];
+  // The upstairs room slots tightly between neighbours (small gap); the
+  // ground room is free for days. A wheelchair guest must still get ground.
+  const bookings = [
+    booking({ id: "before", status: "confirmed", rooms: [{ roomId: "up", amount: 1000 }], start: "2027-01-08T14:00", end: "2027-01-10T05:00" }),
+    booking({ id: "after", status: "confirmed", rooms: [{ roomId: "up", amount: 1000 }], start: "2027-01-12T15:00", end: "2027-01-13T11:00" }),
+  ];
+  const range = { start: "2027-01-10T09:00", end: "2027-01-12T11:00" };
+  const rec = recommendRoomsForRequest({ rooms, bookings, blocks: [], range, partySize: 2, preferGroundFloor: true });
+  assert.equal(rec.suggestions[0].room.id, "ground");
+  // Without the need, the tight upstairs slot wins (best-fit unchanged).
+  const rec2 = recommendRoomsForRequest({ rooms, bookings, blocks: [], range, partySize: 2 });
+  assert.equal(rec2.suggestions[0].room.id, "up");
+});
+
+test("random pass: hijri price range may wrap the Fatemi new year", () => {
+  // 25 Zilhaj -> 5 Moharram crosses the year boundary on purpose.
+  const d = fromFatemi(1448, 12, 27);
+  assert.equal(inHijriRange(d, 12, 25, 1, 5), true);
+  const mid = fromFatemi(1448, 6, 15);
+  assert.equal(inHijriRange(mid, 12, 25, 1, 5), false);
+});
+
+test("random pass: buffer edges at midnight and month boundary", () => {
+  const a = { start: "2027-01-31T22:00", end: "2027-02-01T01:00" };
+  assert.equal(staysTooClose(a, { start: "2027-02-01T03:00", end: "2027-02-01T06:00" }), false);
+  assert.equal(staysTooClose(a, { start: "2027-02-01T02:59", end: "2027-02-01T06:00" }), true);
+  assert.equal(staysTooClose(a, { start: "2027-01-31T18:00", end: "2027-01-31T20:00" }), false);
+  assert.equal(staysTooClose(a, { start: "2027-01-31T18:00", end: "2027-01-31T20:01" }), true);
 });

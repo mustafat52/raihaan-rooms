@@ -5,7 +5,13 @@ import { datePart, isValidMonth, todayIST } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
-const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+// Quote every cell, and neutralise spreadsheet formulas in guest-typed
+// text (a name starting with = + - or @ must never run in Excel/Sheets).
+const cell = (v: string | number) => {
+  const s = String(v);
+  const safe = typeof v === "string" && /^\s*[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
 
 /** Downloads the month's bookings as a CSV the owner can open in Excel/Sheets. */
 export async function GET(req: Request) {

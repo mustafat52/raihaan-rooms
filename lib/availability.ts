@@ -158,6 +158,22 @@ export function isTransitRequest(b: Pick<Booking, "status" | "rooms" | "start" |
   return b.status === "pending" && b.rooms.length === 0 && datePart(b.start) === datePart(b.end) && b.end > b.start;
 }
 
+/**
+ * Requests the owner still has to allot a room for, so the system suggests
+ * ranked rooms: transit (few-hours) requests, and simple-form requests of
+ * any length — those guests never choose a room themselves.
+ */
+export function needsRoomSuggestions(
+  b: Pick<Booking, "status" | "rooms" | "start" | "end" | "source">,
+): boolean {
+  if (b.status !== "pending" || b.rooms.length > 0 || b.end <= b.start) return false;
+  return datePart(b.start) === datePart(b.end) || b.source === "simple";
+}
+
+/** Simple-form needs that should push ground-floor rooms up the suggestions. */
+export const prefersGroundFloor = (b: Pick<Booking, "needs">): boolean =>
+  Boolean(b.needs?.some((n) => n === "Ground floor" || n === "Wheelchair friendly"));
+
 const FLOOR_RANK: Record<string, number> = {
   "Ground floor": 0,
   "1st floor": 1,
@@ -193,6 +209,8 @@ export function recommendTransitRooms(input: {
   partySize: number;
   ignoreBookingId?: string;
   roomStatuses?: Record<string, "ready" | "needs-cleaning">;
+  /** Simple-form guest asked for ground floor / wheelchair friendly. */
+  preferGroundFloor?: boolean;
 }): TransitRecommendations {
   const { rooms, bookings, blocks, range, ignoreBookingId } = input;
   const party = Math.max(1, Math.floor(input.partySize) || 1);
@@ -286,15 +304,29 @@ export function recommendTransitRooms(input: {
       }
     }
 
-    // Usable window around the stay, capped so "free for days" ranks last.
-    const windowStart = prevReady ? minutes(prevReady) : minutes(range.start) - 24 * 60;
-    const windowEnd = nextLimit ? minutes(nextLimit) : minutes(range.end) + 24 * 60;
-    const gapMinutes = Math.min(windowEnd - windowStart, 48 * 60);
+    // Slack around the stay (how tightly it slots between neighbours),
+    // each side capped so "free for days" ranks last. Works the same for a
+    // few-hours transit stay and a multi-night simple-form request.
+    const slackBefore = prevReady
+      ? Math.min(minutes(range.start) - minutes(prevReady), 48 * 60)
+      : 48 * 60;
+    const slackAfter = nextLimit
+      ? Math.min(minutes(nextLimit) - minutes(range.end), 48 * 60)
+      : 48 * 60;
+    const gapMinutes = slackBefore + slackAfter;
 
+    const sameDayRange = datePart(range.start) === datePart(range.end);
     const prevSameDay = previous && datePart(previous.readyAt) === date;
     const nextSameDay = next && datePart(next.arrival) === date;
-    const windowReason =
-      !prevSameDay && !nextSameDay
+    const windowReason = !sameDayRange
+      ? [
+          "Free for the whole stay",
+          ...(prevSameDay ? [`ready from ${fmtTime(timePart(previous!.readyAt))}`] : []),
+          ...(next
+            ? [`next arrival ${when(next.arrival, datePart(range.end))} — leave by ${when(next.leaveBy, datePart(range.end))}`]
+            : []),
+        ].join(" · ")
+      : !prevSameDay && !nextSameDay
         ? "Free all day"
         : prevSameDay && nextSameDay
           ? `Ready from ${fmtTime(timePart(previous!.readyAt))} · next arrival ${fmtTime(timePart(next!.arrival))} — leave by ${fmtTime(timePart(next!.leaveBy))}`
@@ -308,6 +340,9 @@ export function recommendTransitRooms(input: {
         ? `Fits party of ${party}`
         : `Sleeps ${room.sleeps} · party of ${party} — smaller than the party`,
       windowReason,
+      ...(input.preferGroundFloor && room.floor === "Ground floor"
+        ? ["Ground floor, as requested"]
+        : []),
       ...(needsCleaning ? ["Flagged needs cleaning — clean before arrival"] : []),
     ];
 
@@ -323,6 +358,12 @@ export function recommendTransitRooms(input: {
   eligible.sort(
     (a, b) =>
       a.capacityKey - b.capacityKey ||
+      // A ground-floor / wheelchair need is a hard comfort requirement, so
+      // it outranks how tightly the stay slots between neighbours.
+      (input.preferGroundFloor
+        ? Number(a.suggestion.room.floor !== "Ground floor") -
+          Number(b.suggestion.room.floor !== "Ground floor")
+        : 0) ||
       a.gapMinutes - b.gapMinutes ||
       Number(a.suggestion.needsCleaning) - Number(b.suggestion.needsCleaning) ||
       floorRank(a.suggestion.room.floor) - floorRank(b.suggestion.room.floor) ||
@@ -347,3 +388,9 @@ export function recommendTransitRooms(input: {
 
   return { suggestions, alternatives };
 }
+
+/**
+ * Same ranking for any roomless request the owner must allot — transit
+ * few-hours stays and simple-form requests (including overnight).
+ */
+export const recommendRoomsForRequest = recommendTransitRooms;

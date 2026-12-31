@@ -118,7 +118,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <ul className="mt-4 divide-y divide-[#e3dbc8]">
               {dues.slice(0, 10).map(({ b, balance }) => (
                 <li key={b.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                  <Link href={`/admin/bookings/${b.id}`} className="font-medium underline-offset-2 hover:underline">
+                  <Link href={`/admin/bookings/${b.id}`} className="min-w-0 break-words font-medium underline-offset-2 hover:underline">
                     {b.name}
                   </Link>
                   <span className="text-[#5f6459]">{fmtDateLabel(b.start)}</span>

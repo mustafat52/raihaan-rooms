@@ -28,9 +28,11 @@ export async function sendEnquiryEmail(request: BookingRequest): Promise<Enquiry
 
   if (!apiKey || !from) return { status: "skipped", reason: "not-configured" };
 
-  const subject = request.daytime
-    ? `New daytime enquiry — ${request.name} — ${request.checkIn}`
-    : `New booking enquiry — ${request.name} — ${request.checkIn} to ${request.checkOut}`;
+  const subject = request.simple
+    ? `New simple-form request — ${request.name} — ${request.checkIn} to ${request.checkOut} — please allot a room and call`
+    : request.daytime
+      ? `New daytime enquiry — ${request.name} — ${request.checkIn}`
+      : `New booking enquiry — ${request.name} — ${request.checkIn} to ${request.checkOut}`;
 
   // WhatsApp uses *bold* markers; remove them for a clean plain-text email.
   const textContent = buildMessage(request).replaceAll("*", "");

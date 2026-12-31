@@ -38,7 +38,7 @@ export async function setStayArrival(role: "admin" | "staff", bookingId: string,
   const cur = await load(bookingId, role);
   if (!cur) return NOT_FOUND;
   if (at !== null && !isValidDT(at)) return { ok: false, error: "Enter a valid arrival time." };
-  if (at && at > nowIST().dt && datePart(at) > todayIST()) return { ok: false, error: "Arrival cannot be in the future." };
+  if (at && at > nowIST().dt) return { ok: false, error: "Arrival cannot be in the future." };
   if (at === null && cur.stay.departedAt) return { ok: false, error: "Clear the departure first." };
   if (at && cur.stay.departedAt && cur.stay.departedAt < at) return { ok: false, error: "Arrival cannot be after departure." };
   return commit({ ...cur.stay, arrivedAt: at });
@@ -49,7 +49,7 @@ export async function setStayDeparture(role: "admin" | "staff", bookingId: strin
   if (!cur) return NOT_FOUND;
   if (at !== null) {
     if (!isValidDT(at)) return { ok: false, error: "Enter a valid departure time." };
-    if (at > nowIST().dt && datePart(at) > todayIST()) return { ok: false, error: "Departure cannot be in the future." };
+    if (at > nowIST().dt) return { ok: false, error: "Departure cannot be in the future." };
     if (!cur.stay.arrivedAt) return { ok: false, error: "Record the arrival first." };
     if (at < cur.stay.arrivedAt) return { ok: false, error: "Departure cannot be before arrival." };
   }

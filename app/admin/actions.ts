@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { destroySession, requireAdmin } from "@/lib/auth";
-import { getBlocksEndingFrom, getBookingsEndingFrom, getPayments } from "@/lib/data";
+import { getBlocksEndingFrom, getBookingsEndingFrom, getPayments, getRooms } from "@/lib/data";
 import { findConflicts, type Conflict } from "@/lib/availability";
 import { ROOMS } from "@/lib/rooms";
 import { addDays, datePart, diffDays, fmtDT, fmtTime, isValidDate, isValidDT, newId, nowIST, timePart, todayIST } from "@/lib/time";
@@ -138,11 +138,12 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
   if (its && !/^\d{8}$/.test(its)) return { ok: false, error: "An ITS number has 8 digits, or leave it empty." };
 
   const seen = new Set<string>();
-  const rooms = input.rooms
-    .filter((r) => ROOMS.some((x) => x.id === r.roomId) && !seen.has(r.roomId) && seen.add(r.roomId))
+  const rooms = (Array.isArray(input.rooms) ? input.rooms : [])
+    .filter((r) => r && ROOMS.some((x) => x.id === r.roomId) && !seen.has(r.roomId) && seen.add(r.roomId))
     .map((r) => ({
       roomId: r.roomId,
-      amount: r.amount == null || !Number.isFinite(Number(r.amount)) ? null : num(r.amount, 0, 10_000_000),
+      // Whole rupees only, so totals, balances and messages always tie out.
+      amount: r.amount == null || !Number.isFinite(Number(r.amount)) ? null : Math.round(num(r.amount, 0, 10_000_000)),
     }));
   // A daytime enquiry arrives with no room. The owner picks one when confirming.
   if (rooms.length === 0 && input.status === "confirmed") return { ok: false, error: "Choose a room to confirm this booking." };
@@ -154,8 +155,34 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
   if (input.status === "cancelled" && existing?.status !== "cancelled") {
     return { ok: false, error: "Use Cancel booking so the reason, charge and refund are recorded." };
   }
+  // While cancelled, rooms/dates/amounts are part of the frozen cancellation
+  // record the guest was told about; only contact details may be corrected.
+  if (existing?.status === "cancelled" && input.status === "cancelled") {
+    const sameRooms = JSON.stringify(rooms) === JSON.stringify(existing.rooms);
+    if (!sameRooms || input.start !== existing.start || input.end !== existing.end) {
+      return { ok: false, error: "A cancelled booking's room, dates and amount are frozen in its cancellation record. Re-confirm it first if they must change." };
+    }
+  }
+  // Money already received must not be stranded on a pending request:
+  // payments can only be recorded for confirmed bookings.
+  if (existing && existing.status !== "pending" && input.status === "pending") {
+    const payments = await getPayments([{ field: "bookingId", eq: existing.id }]);
+    if (payments.length > 0 || (existing.advance || 0) > 0) {
+      return { ok: false, error: "Money has already been received for this booking, so it cannot go back to pending. Cancel it instead so the refund is recorded." };
+    }
+  }
 
   if (input.status === "confirmed") {
+    // A room switched off cannot take a new confirmed booking. A room already
+    // on this confirmed booking may stay, so switching a room off does not
+    // break edits to a stay already in it.
+    const activeById = new Map((await getRooms()).map((r) => [r.id, r.active]));
+    const alreadyOnBooking = new Set(existing?.status === "confirmed" ? existing.rooms.map((r) => r.roomId) : []);
+    for (const r of rooms) {
+      if (!activeById.get(r.roomId) && !alreadyOnBooking.has(r.roomId)) {
+        return { ok: false, error: `${roomName(r.roomId)} is switched off. Switch it on in Rooms before confirming a booking in it.` };
+      }
+    }
     const [bookings, blocks] = await Promise.all([
       getBookingsEndingFrom(addDays(datePart(input.start), -1)),
       getBlocksEndingFrom(addDays(datePart(input.start), -1)),
@@ -178,7 +205,7 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
       ? existing.advance
       : existingPayments.length > 0
         ? (existing?.advance ?? 0)
-        : num(input.advance, 0, 10_000_000);
+        : Math.round(num(input.advance, 0, 10_000_000));
   const alreadyReceived = existing ? receivedFor({ ...existing, advance }, existingPayments) : advance;
   if (allPriced && alreadyReceived > pricedTotal) {
     return {
@@ -197,6 +224,10 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
     id: existing?.id ?? newId(),
     status: input.status,
     source: existing?.source ?? "manual",
+    // Simple-form metadata survives owner edits/allotment.
+    approxArrival: existing?.approxArrival,
+    approxLeaving: existing?.approxLeaving,
+    needs: existing?.needs,
     name,
     phone: text(input.phone, 25),
     its,
@@ -204,8 +235,8 @@ async function saveBookingInner(input: BookingInput): Promise<Result> {
     rooms,
     start: input.start,
     end: input.end,
-    adults: num(input.adults, 1, 50),
-    children: num(input.children, 0, 50),
+    adults: Math.round(num(input.adults, 1, 50)),
+    children: Math.round(num(input.children, 0, 50)),
     advance,
     notes: text(input.notes, 600),
     cancellation: archived ? null : (existing?.cancellation ?? null),
@@ -232,6 +263,25 @@ async function setBookingStatusInner(id: string, status: BookingStatus): Promise
   }
   if (status === "confirmed" && b.rooms.length === 0) {
     return { ok: false, error: "Allot a room first, then confirm. Open the booking to pick one." };
+  }
+  if (b.status !== "pending" && status === "pending") {
+    const payments = await getPayments([{ field: "bookingId", eq: b.id }]);
+    if (payments.length > 0 || (b.advance || 0) > 0) {
+      return { ok: false, error: "Money has already been received for this booking, so it cannot go back to pending. Cancel it instead so the refund is recorded." };
+    }
+  }
+  if (status === "confirmed" && b.status !== "confirmed") {
+    const activeById = new Map((await getRooms()).map((r) => [r.id, r.active]));
+    for (const r of b.rooms) {
+      if (!activeById.get(r.roomId)) {
+        return { ok: false, error: `${roomName(r.roomId)} is switched off. Switch it on in Rooms before confirming a booking in it.` };
+      }
+    }
+    const payments = await getPayments([{ field: "bookingId", eq: b.id }]);
+    const total = bookingTotal(b);
+    if (total != null && receivedFor(b, payments) > total) {
+      return { ok: false, error: "The money already received is more than the room total. Correct the amount or the payment entries first." };
+    }
   }
   if (status === "confirmed") {
     const [bookings, blocks] = await Promise.all([
@@ -317,9 +367,18 @@ export async function updateCancellationRefund(id: string, input: RefundUpdateIn
     if (!b) return { ok: false, error: "This booking no longer exists." };
 
     const history = [...(b.cancellationHistory ?? [])];
+    // A pending refund is paid first, wherever it sits: the active
+    // cancellation, or an archived one from before a re-confirmation. Only
+    // when nothing is pending does this correct the latest settled refund.
     let target = b.cancellation ?? null;
     let historyIndex = -1;
-    if (!target || target.refundAmount <= 0) {
+    const pendingHistory = history.map((c, i) => ({ c, i })).filter(({ c }) => c.refundStatus === "pending" && c.refundAmount > 0).pop();
+    if (target?.refundStatus === "pending" && target.refundAmount > 0) {
+      // active pending wins
+    } else if (pendingHistory) {
+      historyIndex = pendingHistory.i;
+      target = pendingHistory.c;
+    } else if (!target || target.refundAmount <= 0) {
       historyIndex = history.map((c, i) => ({ c, i })).filter(({ c }) => c.refundAmount > 0).pop()?.i ?? -1;
       target = historyIndex >= 0 ? history[historyIndex] : null;
     }
@@ -345,6 +404,12 @@ export async function deleteBooking(id: string): Promise<Result> {
 
 async function deleteBookingInner(id: string): Promise<Result> {
   await requireAdmin();
+  const booking = await db.get<Booking>("bookings", id);
+  const pendingRefund = [booking?.cancellation, ...(booking?.cancellationHistory ?? [])]
+    .some((c) => c?.refundStatus === "pending" && c.refundAmount > 0);
+  if (pendingRefund) {
+    return { ok: false, error: "This booking has a refund still pending. Mark the refund paid in Payments before deleting it, so the money record is not lost." };
+  }
   // Remove the staff record and its private ID photos too, so deleting a
   // booking does not leave guest ID images behind forever.
   const stay = await db.get<Stay>("stays", id);
@@ -374,15 +439,20 @@ export async function saveBlock(input: { roomIds: string[]; start: string; end: 
 
 async function saveBlockInner(input: { roomIds: string[]; start: string; end: string; reason: string }): Promise<Result> {
   await requireAdmin();
-  const roomIds = [...new Set(input.roomIds)].filter((id) => ROOMS.some((r) => r.id === id));
+  const roomIds = [...new Set(Array.isArray(input.roomIds) ? input.roomIds : [])].filter((id) => ROOMS.some((r) => r.id === id));
   if (roomIds.length === 0) return { ok: false, error: "Choose at least one room to lock." };
   if (!isValidDT(input.start) || !isValidDT(input.end)) return { ok: false, error: "Choose real dates and times to lock." };
   if (input.end <= input.start) return { ok: false, error: "The end must be after the start." };
 
-  const bookings = await getBookingsEndingFrom(addDays(datePart(input.start), -1));
+  const [bookings, blocks] = await Promise.all([
+    getBookingsEndingFrom(addDays(datePart(input.start), -1)),
+    getBlocksEndingFrom(addDays(datePart(input.start), -1)),
+  ]);
   for (const id of roomIds) {
     const hit = findConflicts(id, input, bookings, [], undefined, { housekeepingBuffer: false })[0];
     if (hit) return { ok: false, error: `${conflictText(id, hit)} Cancel or move that booking first.` };
+    const lockHit = findConflicts(id, input, [], blocks)[0];
+    if (lockHit) return { ok: false, error: `${roomName(id)} is already locked for those dates (${lockHit.label}).` };
   }
   const block: Block = {
     id: newId(),
@@ -540,16 +610,17 @@ export async function saveRule(input: RuleInput): Promise<Result> {
   const name = text(input.name, 60);
   if (!name) return { ok: false, error: "Give this price a name, for example Weekend." };
   if (!["weekday", "dates", "hijri"].includes(input.kind)) return { ok: false, error: "Choose when it applies." };
-  if (input.kind === "weekday" && input.weekdays.length === 0) return { ok: false, error: "Choose at least one day of the week." };
+  if (input.kind === "weekday" && (!Array.isArray(input.weekdays) || input.weekdays.length === 0)) return { ok: false, error: "Choose at least one day of the week." };
   if (input.kind === "dates" && (!isValidDate(input.from) || !isValidDate(input.to) || input.to < input.from)) {
     return { ok: false, error: "Choose a real first and last date." };
   }
-  if (input.kind === "weekday" && input.weekdays.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+  if (input.kind === "weekday" && (input.weekdays ?? []).some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
     return { ok: false, error: "Choose days of the week." };
   }
   const value = Number(input.value);
   if (!Number.isFinite(value)) return { ok: false, error: "Enter the price or the percentage." };
-  if (input.mode === "set" && value <= 0) return { ok: false, error: "Enter a price above zero." };
+  if (input.mode !== "set" && input.mode !== "percent") return { ok: false, error: "Choose a fixed price or a percentage." };
+  if (input.mode === "set" && (value <= 0 || value > 1_000_000)) return { ok: false, error: "Enter a price above zero." };
   if (input.mode === "percent" && (value < -90 || value > 500)) return { ok: false, error: "Enter a percentage between -90 and 500." };
 
   const existing = input.id ? await db.get<RateRule>("rules", input.id) : null;
@@ -557,16 +628,16 @@ export async function saveRule(input: RuleInput): Promise<Result> {
     id: existing?.id ?? newId(),
     name,
     kind: input.kind,
-    weekdays: [...new Set(input.weekdays.filter((d) => d >= 0 && d <= 6))],
+    weekdays: [...new Set((Array.isArray(input.weekdays) ? input.weekdays : []).filter((d) => d >= 0 && d <= 6))],
     from: input.from,
     to: input.to,
     hMonthFrom: num(input.hMonthFrom, 1, 12),
     hDayFrom: num(input.hDayFrom, 1, 30),
     hMonthTo: num(input.hMonthTo, 1, 12),
     hDayTo: num(input.hDayTo, 1, 30),
-    roomIds: input.roomIds.filter((id) => ROOMS.some((r) => r.id === id)),
+    roomIds: (Array.isArray(input.roomIds) ? input.roomIds : []).filter((id) => ROOMS.some((r) => r.id === id)),
     mode: input.mode === "percent" ? "percent" : "set",
-    value,
+    value: input.mode === "set" ? Math.round(value) : value,
     createdAt: existing?.createdAt ?? new Date().toISOString(),
   };
   await db.put("rules", rule.id, rule);
@@ -627,6 +698,20 @@ async function savePaymentInner(input: PaymentInput): Promise<Result> {
   const existing = input.id ? payments.find((p) => p.id === input.id) : undefined;
   if (input.id && !existing) return { ok: false, error: "This payment entry no longer exists." };
 
+  // Check the balance before writing anything, so a rejected payment
+  // leaves the records exactly as they were.
+  const receivedWithoutThis = Math.max(0, booking.advance || 0) +
+    payments.filter((p) => p.id !== existing?.id).reduce((sum, p) => sum + p.amount, 0);
+  if (receivedWithoutThis + amount > total) {
+    const left = Math.max(0, total - receivedWithoutThis);
+    return {
+      ok: false,
+      error: left > 0
+        ? `That is more than the balance. Only ₹${left.toLocaleString("en-IN")} is left to receive.`
+        : "This booking is already fully paid.",
+    };
+  }
+
   // Convert a legacy advance into a normal, editable payment entry the first
   // time money is managed here, then clear it from the booking so the same
   // rupees are never counted twice.
@@ -646,18 +731,6 @@ async function savePaymentInner(input: PaymentInput): Promise<Result> {
     payments = [legacy, ...payments];
     advance = 0;
     await db.put("bookings", booking.id, { ...booking, advance: 0, updatedAt: new Date().toISOString() });
-  }
-
-  const receivedWithoutThis = advance +
-    payments.filter((p) => p.id !== existing?.id).reduce((sum, p) => sum + p.amount, 0);
-  if (receivedWithoutThis + amount > total) {
-    const left = Math.max(0, total - receivedWithoutThis);
-    return {
-      ok: false,
-      error: left > 0
-        ? `That is more than the balance. Only ₹${left.toLocaleString("en-IN")} is left to receive.`
-        : "This booking is already fully paid.",
-    };
   }
 
   const now = new Date().toISOString();

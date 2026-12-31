@@ -3,8 +3,9 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { getBookingsEndingFrom, getRooms } from "@/lib/data";
+import { getBookingsEndingFrom, getLaundryOrders, getRooms } from "@/lib/data";
 import { isCurrentBooking, validateLaundryInput, type LaundryInput } from "@/lib/operations";
+import { addMinutes } from "@/lib/availability";
 import { withSerial } from "@/lib/serial";
 import { addDays, newId, nowIST, todayIST } from "@/lib/time";
 import type { LaundryOrder, Stay } from "@/lib/types";
@@ -36,6 +37,25 @@ export async function submitLaundry(input: LaundryInput): Promise<LaundryResult>
 
   return withSerial("laundry-public", async () => {
     const now = nowIST().dt;
+    // Double-tap / retry guard: the identical pickup from the same phone
+    // within 10 minutes returns the first entry instead of a second one.
+    const digits = (v: string) => v.replace(/\D/g, "");
+    const recent = (await getLaundryOrders()).find(
+      (o) =>
+        o.roomId === room.id &&
+        digits(o.phone) === digits(checked.value.phone) &&
+        JSON.stringify(o.items) === JSON.stringify(checked.value.items) &&
+        o.createdAt >= addMinutes(now, -10),
+    );
+    if (recent) {
+      return {
+        ok: true as const,
+        order: {
+          reference: recent.reference, roomName: recent.roomName, guestName: recent.guestName,
+          phone: recent.phone, items: recent.items, note: recent.note, createdAt: recent.createdAt,
+        },
+      };
+    }
     const candidates = (await getBookingsEndingFrom(addDays(todayIST(), -3))).filter(
       (b) => b.status === "confirmed" && b.rooms.some((r) => r.roomId === room.id),
     );

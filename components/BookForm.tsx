@@ -36,6 +36,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
   const [from, setFrom] = useState("");
   const [until, setUntil] = useState("");
   const [notes, setNotes] = useState("");
+  const [website, setWebsite] = useState(""); // honeypot: real guests never see or fill this
   const [errors, setErrors] = useState<Errors>({});
   const [sentUrl, setSentUrl] = useState<string | null>(null);
 
@@ -142,6 +143,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
         children: b.children,
         roomIds: daytime ? [] : rooms.map((r) => r.id),
         notes: notes.trim(),
+        website,
       }),
     }).catch(() => {});
     setSentUrl(url);
@@ -181,6 +183,7 @@ export default function BookForm({ rooms: ROOMS, rules, busy }: { rooms: Room[];
 
   return (
     <div className="mx-auto grid max-w-7xl gap-6 px-5 py-10 md:gap-12 md:px-8 md:py-14 lg:grid-cols-[minmax(0,1fr)_1.15fr]">
+      <div aria-hidden className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden"><label>Website<input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} /></label></div>
       <section aria-labelledby="rooms-h" className="rounded-[1.5rem] border border-line/80 bg-[#fffdf7] p-5 shadow-card md:rounded-[2rem] md:bg-gradient-to-b md:from-white md:to-[#fdfbf6] md:p-7">
         {daytime ? (
           <>

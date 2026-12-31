@@ -11,6 +11,15 @@ export const btnDark =
 export const btnLight =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#c9bfa6] bg-white px-4 text-sm font-semibold text-[#22251f] transition duration-150 hover:border-[#a99c7d] hover:bg-[#faf6ea] active:bg-[#f1ead9] disabled:cursor-not-allowed disabled:opacity-50";
 
+/** Marks requests that came through the elderly simple form (/easy-booking). */
+export function SimpleFormBadge() {
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full border border-[#7c5a12]/50 bg-[#fbf3df] px-2 py-0.5 text-xs font-bold text-[#7c5a12]">
+      Simple form
+    </span>
+  );
+}
+
 export function StatusBadge({ status }: { status: BookingStatus }) {
   const map = {
     pending: ["Request", "text-[#7c5a12]"],

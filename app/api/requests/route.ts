@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getRooms, getRules } from "@/lib/data";
+import { getBlocksEndingFrom, getBookings, getBookingsEndingFrom, getRooms, getRules } from "@/lib/data";
+import { findConflicts } from "@/lib/availability";
+import { withSerial } from "@/lib/serial";
+import { revalidatePath } from "next/cache";
 import { quote } from "@/lib/pricing";
 import { addDays, diffDays, isValidDate, newId, todayIST } from "@/lib/time";
 import { sendEnquiryEmail } from "@/lib/enquiry-email";
@@ -22,12 +25,18 @@ export async function POST(req: Request) {
     for (const [k, v] of hits) if (!v.some((t) => Date.now() - t < 3_600_000)) hits.delete(k);
   }
 
+  // Same containment as the other public endpoints: payload cap + honeypot.
+  const length = Number(req.headers.get("content-length") ?? 0);
+  if (length > 8192) return NextResponse.json({ ok: false, error: "Please write a little less." }, { status: 413 });
   let body: Record<string, unknown>;
   try {
-    body = (await req.json()) as Record<string, unknown>;
+    const raw = await req.text();
+    if (raw.length > 8192) return NextResponse.json({ ok: false, error: "Please write a little less." }, { status: 413 });
+    body = JSON.parse(raw) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ ok: false, error: "Bad request." }, { status: 400 });
   }
+  if (clean(body.website, 100)) return NextResponse.json({ ok: true });
 
   const name = clean(body.name, 80);
   const phone = clean(body.phone, 25);
@@ -93,6 +102,23 @@ export async function POST(req: Request) {
     if (rooms.length === 0) return NextResponse.json({ ok: false, error: "Choose a room." }, { status: 400 });
   }
 
+  // The form greys out unavailable rooms; check again here so a stale page
+  // or a direct post cannot save a request for a room that is taken
+  // (including the 2-hour housekeeping gap).
+  if (!daytime) {
+    const range = { start: `${checkIn}T${arrival}`, end: `${checkOut}T${departure}` };
+    const [bookings, blocks] = await Promise.all([
+      getBookingsEndingFrom(addDays(checkIn, -1)),
+      getBlocksEndingFrom(addDays(checkIn, -1)),
+    ]);
+    if (rooms.some((roomId) => findConflicts(roomId, range, bookings, blocks).length > 0)) {
+      return NextResponse.json(
+        { ok: false, error: "A room you chose is not available for these dates and times, including the 2-hour housekeeping gap between guests. Remove it or change your dates/times." },
+        { status: 400 },
+      );
+    }
+  }
+
   const notes = [
     daytime ? `Daytime only, no overnight stay: ${arrival} to ${departure}. Room to be allotted.` : `Arrival ${arrival}, check-out ${departure}.`,
     guestNotes,
@@ -124,11 +150,37 @@ export async function POST(req: Request) {
     createdAt: now,
     updatedAt: now,
   };
-  try {
-    await db.put("bookings", booking.id, booking);
-  } catch {
+  // Serialised duplicate guard: a double-tap or retry must not save the
+  // same enquiry twice (same phone, same stay, same rooms, within 10 min).
+  const digits = (v: string) => v.replace(/\D/g, "");
+  const outcome = await withSerial("website-requests-public", async (): Promise<"saved" | "duplicate" | "failed"> => {
+    try {
+      const pending = await getBookings([{ field: "status", eq: "pending" }]);
+      const tenMinutesAgo = Date.now() - 10 * 60_000;
+      const duplicate = pending.some(
+        (b) =>
+          b.source === "website" &&
+          digits(b.phone) === digits(booking.phone) &&
+          b.start === booking.start &&
+          b.end === booking.end &&
+          JSON.stringify(b.rooms.map((r) => r.roomId).sort()) ===
+            JSON.stringify(booking.rooms.map((r) => r.roomId).sort()) &&
+          Date.parse(b.createdAt) > tenMinutesAgo,
+      );
+      if (duplicate) return "duplicate";
+      await db.put("bookings", booking.id, booking);
+      return "saved";
+    } catch {
+      return "failed";
+    }
+  });
+  if (outcome === "failed") {
     return NextResponse.json({ ok: false, error: "Could not save." }, { status: 500 });
   }
+  if (outcome === "duplicate") {
+    return NextResponse.json({ ok: true, duplicate: true });
+  }
+  revalidatePath("/admin", "layout");
 
   // Send the owner an email copy of the same enquiry. The saved admin request
   // and WhatsApp flow remain available even if email is not configured yet or

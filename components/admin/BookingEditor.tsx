@@ -8,14 +8,14 @@ import type { Block, Booking, BookingStatus, ConfirmationMessageSettings, Paymen
 import { cancelBooking, deleteBooking, saveBooking } from "@/app/admin/actions";
 import CancelBookingDialog, { type ArrivedState } from "./CancelBookingDialog";
 import CancellationSummary from "./CancellationSummary";
-import { findConflicts, isTransitRequest, recommendTransitRooms } from "@/lib/availability";
+import { findConflicts, isTransitRequest, needsRoomSuggestions, prefersGroundFloor, recommendRoomsForRequest } from "@/lib/availability";
 import { quote } from "@/lib/pricing";
-import { addDays, datePart, fmtDT, fmtTime, joinDT, money, timePart } from "@/lib/time";
+import { addDays, datePart, fmtDT, fmtDate, fmtTime, joinDT, money, timePart } from "@/lib/time";
 import { receivedFor } from "@/lib/payments";
 import Link from "next/link";
 import { fatemiLabel } from "@/lib/fatemi";
 import WhatsAppBookingButton from "./WhatsAppBookingButton";
-import { btnDark, btnLight, field } from "./Bits";
+import { SimpleFormBadge, btnDark, btnLight, field } from "./Bits";
 
 export type Prefill = { date?: string; roomId?: string };
 
@@ -80,6 +80,10 @@ export default function BookingEditor({
   // by hand and kept when the owner switches between suggested rooms.
   const [transitCharge, setTransitCharge] = useState("");
   const wasTransit = booking ? isTransitRequest(booking) : false;
+  const isSimple = booking?.source === "simple";
+  // Roomless pending simple-form requests get suggestions at any length;
+  // transit requests only while they stay same-day.
+  const wantsSuggestions = booking ? needsRoomSuggestions(booking) : false;
 
   // No standard times: a new booking starts with blank times and the exact
   // arrival/departure must be entered. Existing bookings keep stored times.
@@ -98,20 +102,22 @@ export default function BookingEditor({
   }, [rooms, validRange, start, end, bookings, blocks, rules, booking?.id]);
 
   const isTransit = wasTransit && validRange && datePart(start) === datePart(end);
+  const showSuggestions = validRange && wantsSuggestions;
   const recommendations = useMemo(
     () =>
-      isTransit
-        ? recommendTransitRooms({
+      showSuggestions
+        ? recommendRoomsForRequest({
             rooms,
             bookings,
             blocks,
             range: { start, end },
             partySize: (Number(adults) || 0) + (Number(children) || 0),
             ignoreBookingId: booking?.id,
+            preferGroundFloor: booking ? prefersGroundFloor(booking) : false,
             roomStatuses,
           })
         : null,
-    [isTransit, rooms, bookings, blocks, start, end, adults, children, booking?.id, roomStatuses],
+    [showSuggestions, rooms, bookings, blocks, start, end, adults, children, booking?.id, roomStatuses],
   );
   const pickedConflict = picked.some((id) => info[id]?.conflict);
 
@@ -209,6 +215,30 @@ export default function BookingEditor({
         <p role="alert" className="rounded-lg border border-[#d8a99d] bg-[#f7e9e4] px-4 py-3 text-[#8f3d31]">
           {error}
         </p>
+      )}
+
+      {isSimple && booking && (
+        <section className="rounded-lg border border-[#b9ae94] bg-[#fbf3df] px-4 py-3" aria-label="Simple form request">
+          <p className="flex flex-wrap items-center gap-2 font-semibold">
+            Simple form request <SimpleFormBadge />
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-[#454a40]">
+            The guest did not choose a room. Allot a room below, then call them to confirm.
+            {booking.approxArrival && (
+              <> Approx arrival: <b>{booking.approxArrival}</b>.</>
+            )}
+            {booking.approxLeaving ? (
+              <> Approx leaving (same day): <b>{booking.approxLeaving}</b>.</>
+            ) : (
+              <> Only the leaving day was given.</>
+            )}{" "}
+            The times in Dates are placeholders from those choices — confirm the exact arrival and leaving times on
+            the call and correct them here before confirming.
+            {booking.needs?.length ? (
+              <> Needs: <b>{booking.needs.join(", ")}</b>.</>
+            ) : null}
+          </p>
+        </section>
       )}
 
       {booking?.status === "cancelled" && booking.cancellation && (
@@ -325,13 +355,26 @@ export default function BookingEditor({
           {validRange ? "Rooms already taken for these dates and times are marked." : "Choose the dates and exact times first to see which rooms are free."}
         </p>
 
-        {isTransit && recommendations && (
+        {showSuggestions && recommendations && (
           <div className="mb-5">
-            <h3 className="text-base font-semibold">Suggested rooms for this transit request</h3>
+            <h3 className="text-base font-semibold">
+              {isTransit
+                ? "Suggested rooms for this transit request"
+                : isSimple
+                  ? "Suggested rooms for this simple-form request"
+                  : "Suggested rooms for this request"}
+            </h3>
             <p className="mt-0.5 text-sm text-[#5f6459]">
-              Ranked for {fmtTime(inTime)} to {fmtTime(outTime)} · {(Number(adults) || 0) + (Number(children) || 0)} guest
+              Ranked for{" "}
+              {datePart(start) === datePart(end)
+                ? `${fmtTime(inTime)} to ${fmtTime(outTime)}`
+                : `${fmtDate(datePart(start), "day")} to ${fmtDate(datePart(end), "day")}`}{" "}
+              · {(Number(adults) || 0) + (Number(children) || 0)} guest
               {(Number(adults) || 0) + (Number(children) || 0) === 1 ? "" : "s"}. Smallest room that fits first, keeping all-day-free
-              rooms for overnight guests. Pick one, enter the agreed transit charge, then set the status to Confirmed.
+              rooms for overnight guests.{" "}
+              {isTransit
+                ? "Pick one, enter the agreed transit charge, then set the status to Confirmed."
+                : "Pick one, check the amount (price list is filled in and can be edited), then set the status to Confirmed."}
             </p>
             {recommendations.suggestions.length > 0 ? (
               <ol className="ops-register mt-3">
@@ -374,7 +417,7 @@ export default function BookingEditor({
               </ol>
             ) : (
               <div className="mt-3 rounded-lg border border-[#d8a99d] bg-[#f7e9e4] px-4 py-3">
-                <p className="font-semibold text-[#8f3d31]">No room fits these hours.</p>
+                <p className="font-semibold text-[#8f3d31]">No room fits {isTransit ? "these hours" : "these dates and times"}.</p>
                 <p className="mt-0.5 text-sm text-[#5f6459]">Nearest options, and what would have to change:</p>
                 <ul className="mt-2 space-y-2">
                   {recommendations.alternatives.map((alt) => (
@@ -400,7 +443,7 @@ export default function BookingEditor({
             return (
               <li key={r.id} className={`px-3 py-2.5 ${on ? "bg-[#eef0e6]" : "bg-[#fffdf7]"} ${taken && !on ? "opacity-70" : ""}`}>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3">
-                  <input type="checkbox" className="h-5 w-5 accent-[#3d5c40]" checked={on} disabled={!on && (isTransit ? taken || !r.active : taken && status === "confirmed")} onChange={() => toggle(r.id)} />
+                  <input type="checkbox" className="h-5 w-5 accent-[#3d5c40]" checked={on} disabled={!on && (showSuggestions ? taken || !r.active : taken && status === "confirmed")} onChange={() => toggle(r.id)} />
                   <span className="flex-1">
                     <span className="block font-medium">
                       {r.name} {!r.active && <span className="text-xs text-[#5f6459]">(switched off)</span>}

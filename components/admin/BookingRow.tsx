@@ -3,7 +3,7 @@ import type { Booking, ConfirmationMessageSettings } from "@/lib/types";
 import { datePart, diffDays, fmtDate, fmtTime, timePart } from "@/lib/time";
 import { fatemiLabel } from "@/lib/fatemi";
 import WhatsAppBookingButton from "./WhatsAppBookingButton";
-import { StatusBadge } from "./Bits";
+import { SimpleFormBadge, StatusBadge } from "./Bits";
 
 /** One line in the booking register: room, guest, exact times, status. */
 export default function BookingRow({
@@ -19,7 +19,7 @@ export default function BookingRow({
   reply?: boolean;
   received?: number;
   messageSettings: ConfirmationMessageSettings;
-  /** For transit requests: "Suggested: 302-B · 501 C · G1" or the no-fit line. */
+  /** For roomless requests: "Suggested: 302-B · 501 C · G1" or the no-fit line. */
   suggestion?: string;
 }) {
   const transit = datePart(b.start) === datePart(b.end);
@@ -32,13 +32,22 @@ export default function BookingRow({
           {roomNames.length ? roomNames.join(", ") : "Room to allot"}
         </span>
         <span className="order-1 min-w-0 sm:order-none">
-          <span className="block truncate font-semibold">{b.name}</span>
+          <span className="flex items-center gap-2">
+            <span className="truncate font-semibold">{b.name}</span>
+            {b.source === "simple" && <SimpleFormBadge />}
+          </span>
           <span className="mt-0.5 block truncate text-sm text-[#5f6459]">
             {fmtDate(datePart(b.start), "day")} {fmtTime(timePart(b.start))} → {fmtDate(datePart(b.end), "day")} {fmtTime(timePart(b.end))}
             {" · "}{transit ? "transit, few hours" : `${nights} night${nights === 1 ? "" : "s"}`} · {guests} guest{guests === 1 ? "" : "s"}
             <span className="text-[#7c5a12]"> · {fatemiLabel(datePart(b.start))}</span>
           </span>
           {suggestion && <span className="mt-0.5 block truncate text-sm font-medium text-[#3d5c40]">{suggestion}</span>}
+          {b.source === "simple" && b.approxArrival && (
+            <span className="mt-0.5 block truncate text-sm text-[#5f6459]">
+              Approx arrival: {b.approxArrival} — confirm exact time on call
+              {b.needs?.length ? ` · Needs: ${b.needs.join(", ")}` : ""}
+            </span>
+          )}
           {reply && !b.phone && (
             <span className="mt-0.5 block text-sm font-medium text-[#7c5a12]">No WhatsApp number — confirmation cannot be sent</span>
           )}
