@@ -18,12 +18,11 @@ export default function RoomsExplorer({ rooms, rules, busy }: { rooms: Room[]; r
   const dated = !!b.checkIn && !!b.checkOut && b.checkOut > b.checkIn;
   const timed = isTime(b.arrival) && isTime(b.departure);
 
+  // House order always (Ground, 3rd, 5th, Dummas last): a taken room keeps
+  // its place and is marked unavailable, it is not pushed to the end.
   const rows = useMemo(
     () =>
-      list
-        .map((r) => ({ room: r, summary: priceSummary(r.id, r.rate, rules, today), taken: dated && roomAvailability(busy, r.id, b.checkIn, b.checkOut, b.arrival, b.departure) === "busy" }))
-        // Rooms that are free for the chosen dates come first.
-        .sort((x, y) => Number(x.taken) - Number(y.taken)),
+      list.map((r) => ({ room: r, summary: priceSummary(r.id, r.rate, rules, today), taken: dated && roomAvailability(busy, r.id, b.checkIn, b.checkOut, b.arrival, b.departure) === "busy" })),
     [list, rules, busy, dated, b.checkIn, b.checkOut, b.arrival, b.departure, today],
   );
   const free = rows.filter((r) => !r.taken).length;

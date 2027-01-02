@@ -25,7 +25,53 @@ export type Room = {
 const photos = (...names: string[]) => names.map((n) => `/rooms/${n}.webp`);
 
 // TODO(owner): every spec below was read from the old site's photos. Confirm each one.
+/**
+ * House order everywhere a plain room list appears (owner's rule, 2 Jan 2027):
+ * Ground floor first, then 3rd floor, then 5th floor, Room Dummas last.
+ * Keep this array in that order; sortRooms() below enforces it after owner edits.
+ */
 export const ROOMS: Room[] = [
+  {
+    id: "g1",
+    name: "Room G1 Couple Room",
+    category: "Couple",
+    typeLabel: "Couple Room",
+    floor: "Ground floor",
+    sleeps: 2,
+    beds: "1 double bed",
+    bathroom: "Bathroom",
+    kitchen: false,
+    ac: false,
+    tv: false,
+    amenities: ["Wardrobe", "Fresh linen", "Ground floor access"],
+    description:
+      "Ground-floor room with a double bed. No stairs, which makes arrival easy.",
+    rate: null,
+    images: photos(
+      "G1",
+    ),
+  },
+  {
+    id: "g2",
+    name: "Room G2 VIP Family Room",
+    category: "Family",
+    typeLabel: "Family Room",
+    floor: "Ground floor",
+    sleeps: 4,
+    beds: "Family bedding",
+    bathroom: "Bathroom",
+    kitchen: false,
+    ac: false,
+    tv: true,
+    amenities: ["Television", "Wall fan", "Ground floor access"],
+    description:
+      "Our larger ground-floor room for families, with a television and room to spread out.",
+    rate: null,
+    images: photos(
+      "G2-1",
+      "G2-2",
+    ),
+  },
   {
     id: "302-a",
     name: "Room 302-A",
@@ -202,47 +248,6 @@ export const ROOMS: Room[] = [
     ),
   },
   {
-    id: "g1",
-    name: "Room G1 Couple Room",
-    category: "Couple",
-    typeLabel: "Couple Room",
-    floor: "Ground floor",
-    sleeps: 2,
-    beds: "1 double bed",
-    bathroom: "Bathroom",
-    kitchen: false,
-    ac: false,
-    tv: false,
-    amenities: ["Wardrobe", "Fresh linen", "Ground floor access"],
-    description:
-      "Ground-floor room with a double bed. No stairs, which makes arrival easy.",
-    rate: null,
-    images: photos(
-      "G1",
-    ),
-  },
-  {
-    id: "g2",
-    name: "Room G2 VIP Family Room",
-    category: "Family",
-    typeLabel: "Family Room",
-    floor: "Ground floor",
-    sleeps: 4,
-    beds: "Family bedding",
-    bathroom: "Bathroom",
-    kitchen: false,
-    ac: false,
-    tv: true,
-    amenities: ["Television", "Wall fan", "Ground floor access"],
-    description:
-      "Our larger ground-floor room for families, with a television and room to spread out.",
-    rate: null,
-    images: photos(
-      "G2-1",
-      "G2-2",
-    ),
-  },
-  {
     id: "dummas",
     name: "Room Dummas",
     category: "Apartment",
@@ -270,6 +275,64 @@ export const ROOMS: Room[] = [
     ),
   },
 ];
+
+/**
+ * Central room ordering — the one place the house order lives.
+ * Ground floor, then 3rd, then 5th (any other numbered floor in between in
+ * numeric order), unknown / "To confirm" floors after that, and Room Dummas
+ * always last, even if the owner edits its floor label. Within a floor the
+ * ROOMS array order above decides (G1 before G2, 302-A before 302-B, ...).
+ * Purpose-built rankings (suggested rooms, budget options, featured rooms,
+ * money/nights breakdowns) keep their own logic and do not use this.
+ */
+export function roomFloorRank(floor: string): number {
+  const f = floor.trim().toLowerCase();
+  if (f.startsWith("ground")) return 0;
+  const numbered = f.match(/^(\d+)/);
+  if (numbered) return Number(numbered[1]);
+  return 99; // "To confirm" or anything unrecognised sits after real floors.
+}
+
+const isDummas = (r: { id: string; name?: string }) =>
+  r.id === "dummas" || /dummas/i.test(r.name ?? "");
+
+const CANONICAL_INDEX = new Map(ROOMS.map((r, i) => [r.id, i]));
+const canonicalIndex = (id: string) => CANONICAL_INDEX.get(id) ?? ROOMS.length;
+
+export function compareRooms(
+  a: { id: string; floor: string; name?: string },
+  b: { id: string; floor: string; name?: string },
+): number {
+  return (
+    Number(isDummas(a)) - Number(isDummas(b)) ||
+    roomFloorRank(a.floor) - roomFloorRank(b.floor) ||
+    canonicalIndex(a.id) - canonicalIndex(b.id) ||
+    (a.name ?? a.id).localeCompare(b.name ?? b.id, undefined, { numeric: true })
+  );
+}
+
+/** A copy of the list in house order. Use for every plain room list/dropdown/grid. */
+export function sortRooms<T extends { id: string; floor: string; name?: string }>(
+  rooms: readonly T[],
+): T[] {
+  return [...rooms].sort(compareRooms);
+}
+
+/** Order bare room ids (e.g. a booking's rooms, picked in click order) the same way. */
+export function compareRoomIds(a: string, b: string): number {
+  return (
+    Number(a === "dummas") - Number(b === "dummas") ||
+    canonicalIndex(a) - canonicalIndex(b) ||
+    a.localeCompare(b, undefined, { numeric: true })
+  );
+}
+
+export const sortRoomIds = (ids: readonly string[]): string[] => [...ids].sort(compareRoomIds);
+
+/** Order items that carry a room id (booking rooms, per-room amounts) in house order. */
+export function sortByRoomId<T>(items: readonly T[], roomIdOf: (item: T) => string): T[] {
+  return [...items].sort((a, b) => compareRoomIds(roomIdOf(a), roomIdOf(b)));
+}
 
 export const CATEGORIES: ("All" | RoomCategory)[] = [
   "All",

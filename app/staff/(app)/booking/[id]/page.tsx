@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, MessageCircle, Phone } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getPayments, getRooms, getWifiRequests } from "@/lib/data";
+import { getBooking, getPayments, getRooms, getWifiRequests } from "@/lib/data";
 import { paymentStatusLabel, paymentSummary } from "@/lib/payments";
 import { emptyStay, staffCanSee } from "@/lib/staff-data";
 import { waLink } from "@/lib/admin-utils";
 import { fmtDT, money } from "@/lib/time";
-import type { Booking, Stay } from "@/lib/types";
+import type { Stay } from "@/lib/types";
 import StayEditor from "@/components/staff/StayEditor";
 import WifiRequestPanel from "@/components/staff/WifiRequestPanel";
 import { isCurrentBooking } from "@/lib/operations";
@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 export default async function StaffBooking({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff();
   const { id } = await params;
-  const booking = await db.get<Booking>("bookings", id);
+  const booking = await getBooking(id);
   if (!booking || booking.status !== "confirmed" || !staffCanSee(booking)) notFound();
   const [stay, rooms, payments, wifiRequests] = await Promise.all([
     db.get<Stay>("stays", id),

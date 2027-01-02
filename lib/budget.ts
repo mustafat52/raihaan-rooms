@@ -1,7 +1,7 @@
 import { nightsBetween } from "./hijri";
 import { roomAvailability, stayQuote } from "./public-pricing";
 import type { Busy } from "./public-data";
-import type { Room } from "./rooms";
+import { sortRooms, type Room } from "./rooms";
 import type { RateRule } from "./types";
 import { addDays, todayIST } from "./time";
 
@@ -49,7 +49,7 @@ function options(i: Inputs) {
     .filter((x): x is { room: Room; total: number } => x.total != null);
   const mk = (list: typeof priced): Option => {
     const total = list.reduce((s, x) => s + x.total, 0);
-    return { rooms: list.map((x) => x.room), total, perNight: Math.round(total / nights), sleeps: list.reduce((s, x) => s + x.room.sleeps, 0) };
+    return { rooms: sortRooms(list.map((x) => x.room)), total, perNight: Math.round(total / nights), sleeps: list.reduce((s, x) => s + x.room.sleeps, 0) };
   };
   let opts = priced.filter((x) => x.room.sleeps >= i.guests).map((x) => mk([x]));
   if (opts.length === 0) {

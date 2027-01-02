@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isValidDate, isValidDT, isValidMonth, addDays, diffDays } from "../.test-build/time.js";
+import { ROOMS, compareRoomIds, roomFloorRank, sortByRoomId, sortRoomIds, sortRooms } from "../.test-build/rooms.js";
 import { overlaps, findConflicts, staysTooClose, dayStatus, isTransitRequest, needsRoomSuggestions, recommendRoomsForRequest, recommendTransitRooms } from "../.test-build/availability.js";
 import { APPROX_TIMES, buildEasyBookingRequest, easyBookingIsValid, validateEasyBooking } from "../.test-build/easy-booking.js";
 import { roomBusy, roomAvailability, nightOccupied, rangeHasOccupiedNight } from "../.test-build/public-pricing.js";
@@ -897,4 +898,56 @@ test("random pass: buffer edges at midnight and month boundary", () => {
   assert.equal(staysTooClose(a, { start: "2027-02-01T02:59", end: "2027-02-01T06:00" }), true);
   assert.equal(staysTooClose(a, { start: "2027-01-31T18:00", end: "2027-01-31T20:00" }), false);
   assert.equal(staysTooClose(a, { start: "2027-01-31T18:00", end: "2027-01-31T20:01" }), true);
+});
+
+test("room order: Ground, then 3rd, then 5th, Room Dummas last, everywhere", () => {
+  const expected = ["g1", "g2", "302-a", "302-b", "303", "304", "501-a", "501-b", "501-c", "dummas"];
+  // The static list itself is in house order (public pages, sitemap, next-room).
+  assert.deepEqual(ROOMS.map((r) => r.id), expected);
+  assert.deepEqual(
+    ROOMS.map((r) => r.name),
+    ["Room G1 Couple Room", "Room G2 VIP Family Room", "Room 302-A", "Room 302-B", "Room 303",
+     "Room 304", "Room 501 A", "Room 501 B", "Room 501 C", "Room Dummas"],
+  );
+  // Shuffled input (e.g. laundry dropdown source) sorts back to house order.
+  const shuffled = [...ROOMS].reverse();
+  assert.deepEqual(sortRooms(shuffled).map((r) => r.id), expected);
+  // A subset keeps the same relative order.
+  assert.deepEqual(
+    sortRooms(ROOMS.filter((r) => ["dummas", "501-b", "g2", "303"].includes(r.id))).map((r) => r.id),
+    ["g2", "303", "501-b", "dummas"],
+  );
+});
+
+test("room order survives owner floor edits; Dummas is last whatever its floor says", () => {
+  const edited = ROOMS.map((r) =>
+    r.id === "501-a" ? { ...r, floor: "Ground floor" }
+    : r.id === "g1" ? { ...r, floor: "5th floor" }
+    : r.id === "dummas" ? { ...r, floor: "Ground floor" }
+    : r,
+  );
+  const ids = sortRooms(edited).map((r) => r.id);
+  assert.equal(ids[0], "g2"); // still ground, canonical order within the floor
+  assert.ok(ids.indexOf("501-a") < ids.indexOf("302-a"), "moved to Ground floor, so before 3rd");
+  assert.ok(ids.indexOf("g1") > ids.indexOf("304"), "moved to 5th floor, so after every 3rd-floor room");
+  assert.equal(ids[ids.length - 1], "dummas");
+  assert.equal(roomFloorRank("Ground floor"), 0);
+  assert.ok(roomFloorRank("3rd floor") < roomFloorRank("5th floor"));
+  assert.ok(roomFloorRank("To confirm") > roomFloorRank("5th floor"));
+});
+
+test("booking rooms picked in click order display in house order", () => {
+  assert.deepEqual(sortRoomIds(["dummas", "501-c", "g1", "303"]), ["g1", "303", "501-c", "dummas"]);
+  const picked = [
+    { roomId: "501-a", amount: 1000 },
+    { roomId: "dummas", amount: 2000 },
+    { roomId: "g2", amount: 3000 },
+    { roomId: "302-b", amount: 4000 },
+  ];
+  assert.deepEqual(
+    sortByRoomId(picked, (r) => r.roomId).map((r) => r.roomId),
+    ["g2", "302-b", "501-a", "dummas"],
+  );
+  assert.ok(compareRoomIds("g1", "302-a") < 0);
+  assert.ok(compareRoomIds("dummas", "501-c") > 0);
 });

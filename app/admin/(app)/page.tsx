@@ -9,6 +9,7 @@ import { fatemiOccasionsOn } from "@/lib/fatemi-occasions";
 import { addDays, datePart, fmtDate, fmtTime, money, nowIST, timePart } from "@/lib/time";
 import { monthStats, roomStats } from "@/lib/stats";
 import { paymentSummary, receivedFor } from "@/lib/payments";
+import { roomFloorRank } from "@/lib/rooms";
 import { Bar, EmptyState } from "@/components/admin/Bits";
 import BookingRow from "@/components/admin/BookingRow";
 import InstallCard from "@/components/admin/InstallCard";
@@ -37,11 +38,6 @@ function SectionHead({
   );
 }
 
-const FLOOR_ORDER = ["Ground floor", "1st floor", "2nd floor", "3rd floor", "4th floor", "5th floor"];
-const floorRank = (floor: string) => {
-  const i = FLOOR_ORDER.indexOf(floor);
-  return i === -1 ? FLOOR_ORDER.length : i;
-};
 
 export default async function TodayPage() {
   await requireAdmin();
@@ -100,7 +96,7 @@ export default async function TodayPage() {
     : festivalOn(today);
 
   const floors = [...new Set(active.map((r) => r.floor))].sort(
-    (a, b) => floorRank(a) - floorRank(b) || a.localeCompare(b),
+    (a, b) => roomFloorRank(a) - roomFloorRank(b) || a.localeCompare(b),
   );
 
   const movements = [
